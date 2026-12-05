@@ -20,6 +20,8 @@ Biologie und Quellen: [SCIENCE.md](SCIENCE.md) · Stand und Plan: [ROADMAP.md](R
 | **Tokio** | Röhren | Tero et al. 2010: 27 Städte als Futter, Meer als Wand, Berge im Westen als Licht |
 | **Voronoi** | Agenten | Jones & Adamatzky: Abstoßer teilen die Fläche, der Pilz bleibt auf den Mittellinien |
 | **U-Falle** | Plasmodium | Reid et al. 2012: Glukose hinter einer U-förmigen Barriere; die eigene Schleimspur hilft beim Ausbruch |
+| **Diät** | Plasmodium | Dussutour et al. 2010: eiweiß- und zuckerreiches Futter im Wechsel; der Körper mischt sich seine Kost |
+| **Diät −** | Plasmodium | Kontrolle: nur zuckerreiches Futter |
 | **U-Falle +** | Plasmodium | dieselbe Falle auf schleimbedecktem Agar: das Gedächtnis ist überdeckt |
 | **Leer** | – | leere Schale |
 

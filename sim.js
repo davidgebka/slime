@@ -67,6 +67,11 @@
     foodYield: 6,      // biomass (agents) gained per unit of food eaten
     metab: 0.00001,    // reserve burnt per agent and step (maintenance; starves over days)
     recycle: 0.998,    // share of a resorbed agent's mass returned to the reserve
+    // nutrition (Dussutour et al. 2010): food has a protein share; growth is best at P:C 2:1
+    dietTarget: 0.67,  // protein share of the diet with the best growth (P:C 2:1)
+    dietWidth: 0.45,   // how fast growth drops away from the target share
+    dietMemory: 6,     // hours over which the plasmodium "remembers" what it ate
+    dietPull: 6,       // how much a lacking nutrient raises the attraction and intake of a food
     pump: 1,           // strength of the peristaltic pumping (tube flow without food)
     foodPump: 3,       // nodes on food contract this much harder (more flow towards food)
     pulsePeriod: 90,   // seconds per contraction cycle (1–2 min, Alim et al. 2013)
@@ -93,6 +98,9 @@
       this.tmp = new Float32Array(N);
       this.type = new Uint8Array(N);
       this.food = new Float32Array(N);
+      this.foodP = new Float32Array(N);   // protein share of the food in a cell (0..1)
+      this.foodProtein = 0.67;            // protein share of newly painted food (balanced)
+      this.intakeP = 0; this.intakeC = 0; // recently eaten protein and carbohydrate
       this.occ = new Uint8Array(N);
       this.open = new Float32Array(N).fill(1); // 0 on walls: multiplicative mask for diffusion
       this.scent = new Float32Array(N); // trail + chemW*chem, BLOCKED on walls (what agents sense)
@@ -194,6 +202,7 @@
       this.open[ci] = t === T_WALL ? 0 : 1;
       this.chemOpen[ci] = this.open[ci];
       this.food[ci] = t === T_FOOD ? 1 : 0;
+      this.foodP[ci] = t === T_FOOD ? this.foodProtein : 0;
       if (t === T_WALL) { this.trail[ci] = 0; this.chem[ci] = 0; }
     }
 
@@ -229,12 +238,13 @@
 
     clearSlime() {
       this.n = 0; this.occ.fill(0); this.trail.fill(0); this.version++; this.reserve = 0;
+      this.intakeP = this.intakeC = 0;
       if (this.tubes && this.model !== 'agents') this.tubes.clear();   // tubes are slime too
     }
 
     clearAll() {
       this.clearSlime();
-      this.type.fill(0); this.food.fill(0); this.chem.fill(0); this.open.fill(1); this.chemOpen.fill(1);
+      this.type.fill(0); this.food.fill(0); this.foodP.fill(0); this.chem.fill(0); this.open.fill(1); this.chemOpen.fill(1);
       this.mucus.fill(0); this.mucusVersion++;
       this.t = 0; this.sourcesDirty = true; this.version++; this.mapVersion++; this.wallVersion++;
       if (this.tubes) {
@@ -258,9 +268,10 @@
       if (this.sourcesDirty) this.rebuildSources();
       const p = this.p, type = this.type, chem = this.chem, occ = this.occ, food = this.food, src = this.sources;
       const fe = p.foodEmit, cf = p.coverFactor, re = p.repelEmit, pe = p.poisonEmit;
+      const bio = this.model === 'plasmodium';
       for (let k = 0; k < src.length; k++) {
         const i = src[k], t = type[i];
-        if (t === T_FOOD) chem[i] += fe * (occ[i] ? cf : 1) * (0.3 + 0.7 * food[i]);
+        if (t === T_FOOD) chem[i] += fe * (occ[i] ? cf : 1) * (0.3 + 0.7 * food[i]) * (bio ? this.appetite(this.foodP[i]) : 1);
         else if (t === T_REPEL) chem[i] -= re;
         else if (t === T_POISON) chem[i] -= pe;
       }
@@ -366,8 +377,10 @@
         const t = type[ni];
         if (t === T_POISON) { this.removeAgent(i); continue; }
         if (t === T_FOOD) {
-          if (bio) this.reserve += Math.min(food[ni], p.eat) * p.foodYield;
-          const v = food[ni] - p.eat;
+          // plasmodium: eats more of what its diet lacks (Dussutour et al. 2010)
+          const bite = bio ? p.eat * this.appetite(this.foodP[ni]) : p.eat;
+          if (bio) this.eat(Math.min(food[ni], bite), this.foodP[ni]);
+          const v = food[ni] - bite;
           if (v <= 0) { food[ni] = 0; type[ni] = T_EMPTY; this.sourcesDirty = true; this.mapVersion++; }
           else food[ni] = v;
         }
@@ -398,7 +411,7 @@
       const p = this.p, W = this.W, H = this.H, chem = this.chem, occ = this.occ, type = this.type;
       const tube = this.tube, feed = this.coupled ? p.tubeFeed : 0;
       const mucus = this.mucus, bio = this.model === 'plasmodium', mg = bio ? p.mucusGrowth : 0;
-      if (bio) this.reserve -= p.metab * this.n * 4;   // growShrink runs every 4th step
+      if (bio) { this.reserve -= p.metab * this.n * 4; this.forgetDiet(); }   // growShrink runs every 4th step
       // 0 while there is a reserve, rising to 1 as it is used up
       const starving = bio ? Math.min(1, Math.max(0, -this.reserve) / (0.02 * this.n + 1)) : 0;
       if (bio && this.reserve < 0) this.reserve = Math.max(this.reserve, -0.02 * this.n - 1);
@@ -587,6 +600,35 @@
       this.lastUnreached = 0;
       for (let j = 0; j < nbs.length; j++) if (mark[nbs[j]] !== s) { this.lastUnreached = j; break; }
       return n;   // cells reached from the first neighbour without closing the loop
+    }
+
+    // ---- nutrition (Dussutour et al. 2010) -------------------------------------
+    // protein share of what the plasmodium ate recently (target share if it ate nothing)
+    get diet() {
+      const s = this.intakeP + this.intakeC;
+      return s > 1e-9 ? this.intakeP / s : this.p.dietTarget;
+    }
+    // growth per unit eaten falls off away from the best protein share
+    dietQuality(share) {
+      const d = (share - this.p.dietTarget) / this.p.dietWidth;
+      return Math.max(0.1, 1 - d * d);
+    }
+    eat(amount, protein) {
+      this.intakeP += amount * protein; this.intakeC += amount * (1 - protein);
+      this.reserve += amount * this.p.foodYield * this.dietQuality(this.diet);
+    }
+    // how attractive a food of the given protein share is now: the nutrient that is lacking
+    // in the recent diet draws more strongly (plasmodia mix complementary foods to the
+    // target ratio when given the choice)
+    appetite(protein) {
+      const need = this.p.dietTarget - this.diet;   // > 0: wants protein
+      const a = 1 + this.p.dietPull * need * (protein - 0.5) * 2;
+      return a < 0.2 ? 0.2 : a > 3 ? 3 : a;
+    }
+    // the memory of the diet fades (called with growShrink, every 4 steps)
+    forgetDiet() {
+      const k = Math.pow(0.5, 4 * this.secPerStep / (this.p.dietMemory * 3600));
+      this.intakeP *= k; this.intakeC *= k;
     }
 
     die(i, bio) {

@@ -83,6 +83,8 @@
         { k: 'cohesion', label: 'Zusammenhalt', min: 0, max: 4, step: 1 },
         { k: 'turnover', label: 'Rückbau hinten', min: 0, max: 0.1, step: 0.005 },
         { k: 'foodYield', label: 'Futter-Ertrag', min: 0, max: 20, step: 0.5 },
+        { k: 'dietPull', label: 'Appetit-Regelung', min: 0, max: 15, step: 0.5 },
+        { k: 'dietMemory', label: 'Gedächtnis der Kost', min: 0.5, max: 48, step: 0.5, unit: 'h' },
         { k: 'pressure', label: 'Wachstumsdruck', min: 0, max: 1, step: 0.05 },
         { k: 'tipRetract', label: 'Fadenenden einziehen', min: 1, max: 30, step: 1, unit: '×' },
         { k: 'tear', label: 'Schleifen reißen', min: 0, max: 0.5, step: 0.01 },
@@ -95,6 +97,8 @@
       ],
     },
     brush: { label: 'Pinsel', min: 1, max: 40, step: 1 },
+    // protein share of newly painted food (P:C 2:1 = 67 % is balanced)
+    protein: { label: 'Eiweißanteil', min: 0, max: 100, step: 5, unit: '%', only: 'food' },
     speed: { label: 'Tempo', min: 1, max: 8, step: 1, unit: '×' },
     interval: { label: 'Bildabstand', min: 100, max: 4000, step: 100, unit: 'Schritte' },
 
@@ -105,6 +109,8 @@
       tokyo: { note: 'Tero 2010 · Städte als Futter, Meer als Wand, Berge als Licht · vergleiche das Netz mit dem Bahnnetz' },
       voronoi: { note: 'Jones & Adamatzky · Abstoßer teilen die Fläche · der Pilz bleibt auf den Mittellinien' },
       trap: { note: 'Reid 2012 · Glucose hinter der Falle zieht den Pilz gegen die Wand · seine Schleimspur zeigt ihm, wo er schon gesucht hat' },
+      diet: { note: 'Dussutour 2010 · eiweiß- und zuckerreiches Futter im Wechsel · der Pilz mischt sich seine Kost auf etwa 2 : 1' },
+      'diet-carb': { note: 'Kontrolle · nur zuckerreiches Futter · die Kost bleibt einseitig, der Pilz wächst schlechter' },
       'trap-coated': { note: 'Reid 2012 · dieselbe Falle auf schleimbeschichtetem Agar: das Gedächtnis ist überdeckt, der Pilz irrt länger umher' },
       empty: { note: 'Leere Schale · baue selbst' },
     },
@@ -130,7 +136,7 @@
 
     status: {
       steps: 'T', agents: 'Agenten', body: 'Zellkörper', tubes: 'Röhren', sources: 'Quellen',
-      fps: 'FPS', step: 'Schritt', paused: 'pausiert',
+      fps: 'FPS', step: 'Schritt', paused: 'pausiert', diet: 'Eiweiß',
     },
 
     // ---- article theme ---------------------------------------------------
@@ -176,6 +182,18 @@
           abstract: 'Ein wanderndes Plasmodium hinterlässt extrazellulären Schleim und meidet beim Erkunden Boden, der schon damit bedeckt ist. Reid et al. setzten Plasmodien vor eine U-förmige Barriere mit Glucose dahinter: Auf sauberem Agar erreichten 23 von 24 das Futter, auf vorab mit Schleim beschichtetem Agar nur 8 von 24.[[reid2012]] Die Simulation stellt diesen Versuch mit geeichter Zeit und geeichtem Maßstab nach.{{fn:calib}}',
           caption: 'Ausbruch aus einer U-förmigen Falle',
         },
+        diet: {
+          subject: 'Ernährungsphysiologie',
+          title: 'Ein Einzeller mischt sich seine Kost',
+          abstract: 'Dussutour et al. boten Plasmodien Futter mit unterschiedlichem Verhältnis von Eiweiß zu Kohlenhydrat an. Die Tiere wuchsen am besten bei etwa 2 : 1 und verteilten sich bei freier Wahl so über die Quellen, dass ihre Kost diesem Verhältnis nahekam.[[dussutour2010]] In der Simulation liegen eiweißreiche (bernsteinfarben) und zuckerreiche Futterstellen (weiß) im Wechsel um das Impfstück.',
+          caption: 'Wahl zwischen eiweiß- und zuckerreichem Futter',
+        },
+        'diet-carb': {
+          subject: 'Ernährungsphysiologie',
+          title: 'Kontrollversuch: nur zuckerreiches Futter',
+          abstract: 'Derselbe Aufbau wie im Diät-Versuch, aber alle Futterstellen sind zuckerreich. Die Kost bleibt einseitig, und das Plasmodium wächst deutlich schlechter.[[dussutour2010]]',
+          caption: 'Einseitige Kost',
+        },
         'trap-coated': {
           subject: 'Verhaltensbiologie',
           title: 'Kontrollversuch: U-Falle auf schleimbedecktem Agar',
@@ -190,7 +208,7 @@
         },
       },
       models: {
-        plasmodium: 'Das Modell Plasmodium koppelt Agenten und Röhrennetz und ergänzt eigene Regeln: Die Front meidet die eigene Schleimspur,[[reid2012]] Wachstum und Futter bilanzieren einen gemeinsamen Massevorrat, und der hintere Körper wird auf altem Schleim abgebaut, sodass der Körper wandert. Der Körper pumpt selbst: Eine peristaltische Kontraktionswelle mit der Periode *T* und einer Wellenlänge von etwa einer Körperlänge treibt eine Pendelströmung durch das Netz, auf Futter kontrahiert er stärker.[[alim2013]] Die Adern passen ihre Dicke dem mittleren Fluss an, aber mit einer Verzögerung *τ* von etwa zwei Minuten.[[marbach2023]] Nährstoffe tragen nur Adern, die mit Futter verbunden sind. Der Körper bleibt ein Stück: Bewegung und Abbau dürfen ihn nicht zerschneiden, nur Schleifen ohne versorgende Ader reißen.[[tero2010]] Uhr und Maßstab sind auf eine Wanderungsgeschwindigkeit von etwa 1,5 cm/h geeicht.[[alim2018]]{{fn:calib}}{{fn:pheno}}',
+        plasmodium: 'Das Modell Plasmodium koppelt Agenten und Röhrennetz und ergänzt eigene Regeln: Die Front meidet die eigene Schleimspur,[[reid2012]] Wachstum und Futter bilanzieren einen gemeinsamen Massevorrat, und der hintere Körper wird auf altem Schleim abgebaut, sodass der Körper wandert. Der Körper pumpt selbst: Eine peristaltische Kontraktionswelle mit der Periode *T* und einer Wellenlänge von etwa einer Körperlänge treibt eine Pendelströmung durch das Netz, auf Futter kontrahiert er stärker.[[alim2013]] Die Adern passen ihre Dicke dem mittleren Fluss an, aber mit einer Verzögerung *τ* von etwa zwei Minuten.[[marbach2023]] Nährstoffe tragen nur Adern, die mit Futter verbunden sind. Futter hat einen Eiweißanteil; der Körper wächst am besten bei Eiweiß zu Kohlenhydrat 2 : 1 und nimmt von dem Futter mehr auf, dessen Nährstoff seiner Kost gerade fehlt.[[dussutour2010]] Der Körper bleibt ein Stück: Bewegung und Abbau dürfen ihn nicht zerschneiden, nur Schleifen ohne versorgende Ader reißen.[[tero2010]] Uhr und Maßstab sind auf eine Wanderungsgeschwindigkeit von etwa 1,5 cm/h geeicht.[[alim2018]]{{fn:calib}}{{fn:pheno}}',
         agents: 'Agentenmodell nach Jones[[jones2010]]: Jeder Agent tastet mit drei Sensoren die Spur vor sich ab, dreht sich zum stärksten Reiz, bewegt sich und legt Spur ab. Je nach Umgebung vermehren sich Agenten oder sterben.{{fn:pheno}}',
         tubes: 'Röhrenmodell nach Tero et al.[[tero2007]]: Auf einem Gitter fließt Protoplasma nach den Kirchhoffschen Regeln zwischen den Futterquellen. Die Leitfähigkeit einer Röhre wächst mit dem Fluss durch sie (Exponent *μ*) und zerfällt sonst (Rate *γ*); der Gesamtfluss ist *I*₀.{{fn:pheno}}',
         combined: 'Kopplung beider Modelle: Agenten erkunden die Fläche,[[jones2010]] das Röhrennetz optimiert den Transport zwischen den erreichten Quellen[[tero2007]] und lenkt die Agenten zurück auf die Röhren.{{fn:pheno}}',
@@ -226,8 +244,9 @@
         series: {
           body: 'Größe des Zellkörpers (belegte Zellen)', agents: 'Anzahl der Agenten',
           sources: 'Futterquellen im Netz', reserve: 'Massevorrat (in Zellen)',
+          diet: 'Eiweißanteil der Kost (%)',
         },
-        short: { body: 'Zellkörper', agents: 'Agenten', sources: 'Quellen', reserve: 'Vorrat' },
+        short: { body: 'Zellkörper', agents: 'Agenten', sources: 'Quellen', reserve: 'Vorrat', diet: 'Eiweiß' },
         axis: { hours: 'Zeit (h)', steps: 'Schritte' },
         table: 'Daten als Tabelle', csv: 'CSV herunterladen', time: 'Zeit', step: 'Schritt',
       },

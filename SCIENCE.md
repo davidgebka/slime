@@ -205,6 +205,22 @@ beschichtet bleibt deutlich.
 Untersuchte Alternativen (Teilen in große Hälften, Zusammenhalt nur auf Adern oder nur mit
 Futteranschluss) brachten die Falle schneller frei, zerlegten aber das Netz in der Schale.
 
+### 3.3 Stand Phase 3a: zwei Nährstoffe
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Eiweißanteil | jede Futterstelle hat einen Eiweißanteil (Regler beim Werkzeug Futter, Standard 67 % = P:C 2:1); im Bild bernstein (eiweißreich) bis kühlweiß (zuckerreich) | Dussutour 2010 (1.6) |
+| Wachstum | Ertrag pro Bissen × Güte der Kost: 1 − ((Anteil − 0,67)/0,45)², mindestens 0,1 | Dussutour 2010 |
+| Kost | Eiweiß und Kohlenhydrat der letzten Stunden (Halbwertszeit `dietMemory` 6 h) | – |
+| Appetit | vom Futter, dessen Nährstoff der Kost fehlt, nimmt der Körper mehr auf, und es lockt stärker (`dietPull`) | Dussutour 2010 |
+
+Versuch **Diät** (6 Futterstellen, abwechselnd 90 % und 20 % Eiweiß, 389×287, 3 Seeds,
+8000 Schritte): Kost 62–64 % Eiweiß (der einfache Mittelwert der Futter wäre 55 %), Körper
+etwa 4,5-mal so groß wie in der Kontrolle **Diät −** (nur 20 % Eiweiß, Kost 20 %). Die
+Regelung zum Zielverhältnis ist da, erreicht 67 % aber nicht ganz.
+
+Noch nicht umgesetzt: der Wachstumseinbruch bei sehr hoher Zuckerkonzentration (über 60 g/L).
+
 ## 4. Quellen (Links)
 
 - Reid et al. 2012, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC3491460

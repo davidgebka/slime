@@ -51,7 +51,13 @@ void main() {
 precision highp float;
 in vec2 vUv;
 out vec4 o;
-uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus;
+uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus, uFoodP;
+// food colour by protein share (Dussutour et al. 2010): balanced food (P:C 2:1) keeps the
+// theme's food colour, protein-rich food turns amber, carbohydrate-rich food cool white
+vec3 foodTint(vec3 c, vec2 uv) {
+  float p = clamp((texture(uFoodP, uv).r - 0.67) / 0.33, -1.0, 1.0);
+  return p > 0.0 ? mix(c, c * vec3(1.0, 0.74, 0.42), 0.75 * p) : mix(c, c * vec3(0.9, 0.96, 1.06), -0.6 * p);
+}
 uniform vec2 uSim;
 uniform int uMode;
 uniform float uField, uFieldRef, uTime, uAgentVis, uTubeVis;
@@ -102,7 +108,7 @@ vec3 staticCell(ivec2 c, vec2 m, int t) {
     bool edge = c.y > 0 && typeOf(mapAt(c - ivec2(0, 1))) != T_WALL;
     return edge ? cWallEdge : cWall;
   }
-  if (t == T_FOOD) return cFood * (0.72 + 0.28 * m.g);
+  if (t == T_FOOD) return foodTint(cFood, (vec2(c) + 0.5) / uSim) * (0.72 + 0.28 * m.g);
   if (t == T_POISON) return cPoison;
   return cRepel;
 }
@@ -230,7 +236,7 @@ vec3 glossMode(vec2 uv) {
       float dif = clamp((dot(n, Ln) + 0.5) / 1.5, 0.0, 1.0);
       vec2 cell = floor(uv * uSim * 2.0);
       float glint = step(0.93, hash(cell)) * pow(0.5 + 0.5 * sin(uTime * 2.0 + hash(cell + 7.0) * 40.0), 12.0);
-      vec3 f = cFood * (0.55 + 0.5 * dif) * (0.75 + 0.25 * smoothstep(0.22, 0.9, v)) + glint * 0.8;
+      vec3 f = foodTint(cFood, uv) * (0.55 + 0.5 * dif) * (0.75 + 0.25 * smoothstep(0.22, 0.9, v)) + glint * 0.8;
       col = mix(col, f, fc);
     }
     float pc = smoothstep(0.22 - aa, 0.22 + aa, -v);
@@ -458,6 +464,7 @@ void main() {
         food: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
         tube: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
         mucus: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
+        foodP: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
         a: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
         b: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR),
       };
@@ -472,7 +479,7 @@ void main() {
       this.fbA = fb(this.tex.a); this.fbB = fb(this.tex.b);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.uploaded = -1; // sim.version last uploaded
-      this.mucusUploaded = -1;
+      this.mucusUploaded = -1; this.foodPUploaded = -1;
       this.blurred = -1;  // sim.version last blurred
     }
 
@@ -542,6 +549,12 @@ void main() {
         this.upload(T.chem, gl.RED, gl.FLOAT, s.chem);
         this.upload(T.type, gl.RED, gl.UNSIGNED_BYTE, s.type);
         this.upload(T.food, gl.RED, gl.FLOAT, s.food);
+        if (s.mapVersion !== this.foodPUploaded) {   // protein shares change only with the map
+          const f8 = this.foodP8 && this.foodP8.length === s.foodP.length ? this.foodP8 : (this.foodP8 = new Uint8Array(s.foodP.length));
+          for (let i = 0; i < f8.length; i++) f8[i] = s.foodP[i] * 255;
+          this.upload(T.foodP, gl.RED, gl.UNSIGNED_BYTE, f8);
+          this.foodPUploaded = s.mapVersion;
+        }
         this.upload(T.tube, gl.RED, gl.FLOAT, s.tube);
         // the slime film changes slowly: refresh it every few steps, or when it was edited
         if (s.mucusVersion !== this.mucusUploaded || (s.model === 'plasmodium' && (s.t & 3) === 0)) {
@@ -576,7 +589,7 @@ void main() {
       gl.useProgram(P.p);
       this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
       this.bind(P, 'uChem', 3, T.chem); this.bind(P, 'uBlur', 4, T.a); this.bind(P, 'uTube', 6, T.tube);
-      this.bind(P, 'uMucus', 7, T.mucus);
+      this.bind(P, 'uMucus', 7, T.mucus); this.bind(P, 'uFoodP', 8, T.foodP);
       this.visibility(P);
       gl.uniform2f(P.u.uSim, W, H);
       gl.uniform1i(P.u.uMode, mode);

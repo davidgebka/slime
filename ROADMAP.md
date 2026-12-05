@@ -10,7 +10,7 @@ in [TUBES.md](TUBES.md), die Oberfläche in [THEMES.md](THEMES.md).
 | 1 | Maßstab, Uhr, Schleimspur als Gedächtnis, U-Falle | **fertig**, auf `main` |
 | – | Darstellungen „Labor“ und „Artikel“ (Theme-Schicht) | **fertig**, auf `main`, siehe THEMES.md |
 | 2 | Peristaltik, Pendelströmung, verzögerte Aderanpassung, Puls, ein Körper | **fertig** auf dem Entwicklungszweig, alle Tests grün |
-| 3 | zwei Nährstoffe (Protein:Kohlenhydrat), Feuchte/Temperatur, Lebenszyklus, Bitterstoff mit Gewöhnung, Vorwegnahme | offen |
+| 3 | zwei Nährstoffe (Protein:Kohlenhydrat), Feuchte/Temperatur, Lebenszyklus, Bitterstoff mit Gewöhnung, Vorwegnahme | **3a Nährstoffe fertig** (SCIENCE.md 3.3), Rest offen |
 | 4 | Signalstoff, der mit dem Strom wandert, und Gedächtnis in den Röhrendicken | offen |
 | 5+6 | Laborpanel mit Messwerten und Netzkennzahlen, Versuchs-Szenarien, Doku | offen |
 

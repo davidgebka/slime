@@ -224,6 +224,26 @@
     };
   }
 
+  // ---- diet choice (Dussutour et al. 2010) ---------------------------------
+  // Foods with different protein shares around the inoculum. Offered complementary foods,
+  // a plasmodium spreads over them so that its diet comes out near P:C 2:1. The control
+  // dish holds only carbohydrate-rich food.
+  function buildDiet(shares) {
+    return function (sim, rng) {
+      const W = sim.W, H = sim.H, cx = W / 2, cy = H / 2;
+      const R = Math.min(W, H) * 0.32, fr = Math.max(3, Math.round(Math.min(W, H) * 0.03));
+      const n = shares.length;
+      for (let k = 0; k < n; k++) {
+        const a = k / n * Math.PI * 2 + (rng() - 0.5) * 0.3;
+        sim.foodProtein = shares[k];
+        disc(sim, cx + Math.cos(a) * R * (W / H > 1.3 ? 1.4 : 1), cy + Math.sin(a) * R * (H / W > 1.3 ? 1.4 : 1), fr, T_FOOD);
+      }
+      sim.foodProtein = 0.67;
+      commit(sim);
+      sim.forDisc(cx, cy, Math.min(W, H) * 0.07, (x, y) => { if (rng() < 0.6) sim.addAgent(x + rng(), y + rng(), rng() * Math.PI * 2); });
+    };
+  }
+
   const SCENARIOS = [
     { id: 'dish', name: 'Petrischale', model: 'plasmodium', build: buildDish,
       text: 'pilz in der mitte, futter ringsum · beobachte, wie er das futter findet und vernetzt' },
@@ -237,6 +257,10 @@
       text: 'reid 2012 · glucose hinter der falle zieht den pilz gegen die wand · seine schleimspur zeigt ihm, wo er schon gesucht hat' },
     { id: 'trap-coated', name: 'U-Falle +', model: 'plasmodium', build: buildTrap(true),
       text: 'reid 2012 · dieselbe falle auf schleim-beschichtetem agar: das gedächtnis ist überdeckt, der pilz irrt länger umher' },
+    { id: 'diet', name: 'Diät', model: 'plasmodium', build: buildDiet([0.9, 0.2, 0.9, 0.2, 0.9, 0.2]),
+      text: 'dussutour 2010 · eiweiß- und zuckerreiches futter abwechselnd · der pilz mischt sich seine kost' },
+    { id: 'diet-carb', name: 'Diät −', model: 'plasmodium', build: buildDiet([0.2, 0.2, 0.2, 0.2, 0.2, 0.2]),
+      text: 'kontrolle · nur zuckerreiches futter · die kost bleibt einseitig, der pilz wächst schlechter' },
     { id: 'empty', name: 'Leer', model: null, build: () => {}, text: 'leere schale · baue selbst' },
   ];
 

@@ -24,7 +24,7 @@
   const STEP_BUDGET_MS = 14; // never spend more than this on simulation per frame
 
   const state = {
-    tool: 'food', brush: 5, scale: 2, running: true, speed: 1, model: 'agents',
+    tool: 'food', brush: 5, protein: 67, scale: 2, running: true, speed: 1, model: 'agents',
     scenario: 'dish', seed: newSeed(),
     painting: false, paintTool: null, last: null,
   };
@@ -46,6 +46,7 @@
     const H = Math.max(40, Math.floor(stage.clientHeight / state.scale));
     const oldP = sim && keepParams ? Object.assign({}, sim.p) : null;
     sim = new Sim(W, H);
+    sim.foodProtein = state.protein / 100;
     if (oldP) Object.assign(sim.p, oldP, { maxAgents: Math.round(W * H * 0.12) });
     renderer.setSim(sim);
     fit();
@@ -93,10 +94,11 @@
   // ---- UI building ------------------------------------------------------
   // the panel markup comes from ui.js (built at startup); here only the behaviour
   const paramEls = [];
-  let brushEl, speedEl, intervalEl;
+  let brushEl, speedEl, intervalEl, proteinEl;
   function buildUI() {
     $$('#tools button').forEach((b) => b.onclick = () => setTool(b.dataset.tool));
     $('#brush-slot').appendChild(brushEl = UI.slider(C.brush, () => state.brush, (v) => { state.brush = v; updateCursor(); }));
+    $('#brush-slot').appendChild(proteinEl = UI.slider(C.protein, () => state.protein, (v) => { state.protein = v; sim.foodProtein = v / 100; }));
     $('#speed-slot').appendChild(speedEl = UI.slider(C.speed, () => state.speed, (v) => state.speed = v));
     $('#interval-slot').appendChild(intervalEl = UI.slider(C.interval, () => figures.interval, (v) => figures.setSpacing(v)));
 
@@ -158,6 +160,7 @@
   function markScale() { $$('#scale button').forEach((b) => b.classList.toggle('on', +b.dataset.scale === state.scale)); }
   function setTool(id) {
     state.tool = id;
+    if (proteinEl) proteinEl.hidden = id !== 'food';   // protein share only matters for food
     $$('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === id));
     const t = TOOLS.find((t) => t.id === id);
     const special = C.modelHints[state.model] && C.modelHints[state.model][id];
@@ -352,6 +355,7 @@
       const bio = sim.model === 'plasmodium';
       const ag = sim.model === 'tubes' ? '' : ` · ${bio ? L.body : L.agents} <b>${sim.n}</b>`;
       const t = bio ? `<b>${clock(sim.seconds)}</b><span class="opt"> · ${L.steps} <b>${pad(sim.t, 6)}</b></span>` : `${L.steps} <b>${pad(sim.t, 6)}</b>`;
+      const dt = bio && sim.intakeP + sim.intakeC > 1e-6 ? ` · ${L.diet} <b>${Math.round(sim.diet * 100)} %</b>` : '';
       if (bio) updateScaleBar();
       if (theme.article) {
         if (bio) $('#fig-time').innerHTML = `<i>t</i>\u2009=\u2009${Article.clock(sim.seconds)}`;
@@ -360,7 +364,7 @@
           sources: sim.tubes && sim.model !== 'agents' && sim.tubes.terminals.length ? `${sim.tubes.active}/${sim.tubes.terminals.length}` : '',
         });
       }
-      status.innerHTML = `${t}${ag}${tb}<span class="opt"> · ${L.fps} <b>${fps}</b> · ${L.step} <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b></span>${state.running ? '' : ` · <b>${L.paused}</b>`}`;
+      status.innerHTML = `${t}${ag}${dt}${tb}<span class="opt"> · ${L.fps} <b>${fps}</b> · ${L.step} <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b></span>${state.running ? '' : ` · <b>${L.paused}</b>`}`;
     }
     requestAnimationFrame(frame);
   }

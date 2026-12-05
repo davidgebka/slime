@@ -322,6 +322,15 @@ test('plasmodium: one connected vein network between the food sources', () => {
   return `${s.tubes.active} sources, ${veins} vein cells, ${s.n} agents`;
 });
 
+test('diet: offered complementary foods, the plasmodium mixes its diet towards P:C 2:1 (Dussutour 2010)', () => {
+  const mix = scenario('diet', 1, 389, 287), carb = scenario('diet-carb', 1, 389, 287);
+  for (let i = 0; i < 6000; i++) { mix.step(); carb.step(); }
+  // the foods hold 90 % and 20 % protein: their plain average would be 55 %
+  assert(mix.diet > 0.58 && mix.diet < 0.75, `diet ${(mix.diet * 100).toFixed(0)} % protein`);
+  assert(mix.n > 2 * carb.n, `mixed diet ${mix.n} vs carbohydrate only ${carb.n}: no growth advantage`);
+  return `diet ${(mix.diet * 100).toFixed(0)} % protein, body ${mix.n} vs ${carb.n} on carbohydrate only`;
+});
+
 test('barriers stop the plasmodium but let the scent through', () => {
   const s = scenario('trap', 1, 389, 287);
   for (let i = 0; i < 600; i++) s.step();
