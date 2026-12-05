@@ -52,5 +52,9 @@ mit demselben Seed neu und behält die eigenen Einstellungen.
 - `tubes.js` – Röhrennetz: Gitter, PCG-Löser, Röhrenanpassung, Kopplung
 - `scenarios.js` – Szenarien (Labyrinth, Tokio, Voronoi …) mit Seed
 - `render.js` – WebGL2-Darstellung (Shader für alle drei Ansichten)
-- `main.js` – Oberfläche, Eingabe, Hauptschleife
-- `style.css` – Farben (CSS-Variablen) und Layout
+- `content.js` – alle Texte und Bedienelemente (Beschriftung, Symbol, Einheit getrennt)
+- `ui.js` – baut das Bedienfeld aus `content.js` als neutrales Markup
+- `themes.js` – Liste der Darstellungen: Stylesheet und welcher Shader zu welcher Ansicht gehört
+- `main.js` – Zustand, Eingabe, Hauptschleife
+- `base.css` – Regeln, die jede Darstellung braucht
+- `themes/lab.css` – Darstellung „Labor“: Farben (CSS-Variablen), Schrift, Layout, Symbole

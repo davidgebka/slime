@@ -296,6 +296,7 @@ void main() {
         if (this.sim) this.setSim(this.sim);
       });
       this.mode = 'pixel';
+      this.views = { pixel: 'pixel', body: 'body', gloss: 'gloss' };  // view → shader, set by the theme
       this.showField = true;
       this.sim = null;
       this.t0 = performance.now();
@@ -417,7 +418,7 @@ void main() {
     draw() {
       if (this.lost) return;
       const gl = this.gl, s = this.sim, W = s.W, H = s.H, T = this.tex;
-      const mode = MODES[this.mode];
+      const mode = MODES[this.views[this.mode]];
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.bindVertexArray(this.vao);
       // upload only when the simulation changed since the last frame
