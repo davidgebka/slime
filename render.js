@@ -55,6 +55,12 @@ uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus;
 uniform vec2 uSim;
 uniform int uMode;
 uniform float uField, uFieldRef, uTime, uAgentVis, uTubeVis;
+// plasmodium: the peristaltic contraction wave (origin, wave vector in cells, phase, amplitude)
+uniform vec4 uWave;
+uniform float uWavePh, uWaveAmp;
+float wave(vec2 uv) {
+  return uWaveAmp * sin(uWavePh - dot(uv * uSim - uWave.xy, uWave.zw));
+}
 uniform vec3 cSlime, cFood, cPoison, cRepel, cWall, cWallEdge;
 
 const int T_WALL = 1, T_FOOD = 2, T_POISON = 3, T_REPEL = 4;
@@ -105,7 +111,8 @@ vec3 pixelMode(vec2 uv) {
   vec3 col = halo((vec2(c) + 0.5) / uSim);
   float occ = texelFetch(uOcc, c, 0).r;
   float a = (occ > 0.0 ? 1.0 : (1.0 - exp(-texelFetch(uTrail, c, 0).r * 0.04)) * 0.55) * uAgentVis;
-  a = max(a, min(1.0, texelFetch(uTube, c, 0).r * uTubeVis));
+  float tb = texelFetch(uTube, c, 0).r;
+  a = max(a, min(1.0, tb * uTubeVis * (1.0 + 0.35 * wave((vec2(c) + 0.5) / uSim))));
   return mix(col, cSlime, a);
 }
 
@@ -120,6 +127,7 @@ vec3 bodyMode(vec2 uv) {
     return col;
   }
   vec3 col = halo(uv);
+  d *= 1.0 + 0.18 * wave(uv);
   float k = smoothstep(0.06, 0.2, d);
   float rim = k * (1.0 - k) * 4.0;
   float a = min(1.0, k * (0.32 + 0.6 * min(1.0, d * 1.6)) + rim * 0.4);
@@ -160,7 +168,8 @@ const float TH = 0.075;     // slime surface threshold in blurred density
 // with slow living pulsation (shuttle streaming)
 float slimeH(float d, vec2 uv) {
   float h = sqrt(clamp((d - TH) / 0.45, 0.0, 1.0));
-  float pulse = 1.0 + 0.06 * sin(uTime * 1.3 + vnoise(uv * uSim * 0.05) * 6.283);
+  float pulse = uWaveAmp > 0.0 ? 1.0 + 0.16 * wave(uv)
+                               : 1.0 + 0.06 * sin(uTime * 1.3 + vnoise(uv * uSim * 0.05) * 6.283);
   return h * pulse;
 }
 
@@ -408,6 +417,25 @@ void main() {
     }
 
     // which layers make up "slime": agents and/or the tube network
+    // the contraction wave runs in simulated time: a 90 s cycle is a fraction of a second
+    // at full speed. Fade it out when it would flicker (phase jumps of more than ~1/6 cycle).
+    waveUniforms(P) {
+      const gl = this.gl, s = this.sim, w = s.tubes && s.tubes.wave;
+      if (!w || !w.on || s.model !== 'plasmodium') { gl.uniform1f(P.u.uWaveAmp, 0); return; }
+      const ph = 2 * Math.PI * s.seconds / s.p.pulsePeriod;
+      const now = performance.now();
+      if (this.wavePrev !== undefined && now > this.waveT) {
+        const rate = Math.abs(ph - this.wavePrev) / ((now - this.waveT) / 16.7);   // rad per 60 Hz frame
+        this.waveRate = this.waveRate === undefined ? rate : this.waveRate * 0.9 + rate * 0.1;
+      }
+      this.wavePrev = ph; this.waveT = now;
+      const r = this.waveRate || 0;
+      const amp = r < 0.6 ? 1 : r > 1.6 ? 0.15 : 1 - (r - 0.6) * 0.85;
+      gl.uniform4f(P.u.uWave, w.ox, w.oy, w.ax * w.kw, w.ay * w.kw);
+      gl.uniform1f(P.u.uWavePh, ph);
+      gl.uniform1f(P.u.uWaveAmp, amp);
+    }
+
     visibility(P) {
       const m = this.sim.model;
       this.gl.uniform1f(P.u.uAgentVis, m === 'tubes' ? 0 : 1);
@@ -468,6 +496,7 @@ void main() {
       gl.uniform1f(P.u.uField, this.showField ? 1 : 0);
       gl.uniform1f(P.u.uFieldRef, 1 / (s.p.foodEmit * 6));
       gl.uniform1f(P.u.uTime, (performance.now() - this.t0) / 1000);
+      this.waveUniforms(P);
       for (const k in this.c) if (P.u[k]) gl.uniform3fv(P.u[k], this.c[k]);
       this.pass(P, null, this.canvas.width, this.canvas.height);
     }

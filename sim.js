@@ -67,7 +67,13 @@
     foodYield: 6,      // biomass (agents) gained per unit of food eaten
     metab: 0.00001,    // reserve burnt per agent and step (maintenance; starves over days)
     recycle: 0.998,    // share of a resorbed agent's mass returned to the reserve
+    pump: 1,           // strength of the peristaltic pumping (tube flow without food)
+    foodPump: 3,       // nodes on food contract this much harder (more flow towards food)
+    pulsePeriod: 90,   // seconds per contraction cycle (1–2 min, Alim et al. 2013)
+    waveLen: 1,        // contraction wavelength in body lengths (Alim et al. 2013)
+    shearDelay: 120,   // seconds the tube radius lags behind the shear (Marbach et al. 2023)
     pressure: 0.3,     // a full reserve speeds up growth at the margin
+    tear: 0.05,        // chance that a loop strand without a tube may tear (bridges never do)
     turnover: 0.03,    // the rear on old slime is resorbed and its mass streams to the front
     starve: 0.03,      // extra resorption while the reserve is used up
     dishMM: 140,       // physical width of the grid in mm
@@ -97,6 +103,7 @@
       this.mucus = new Float32Array(N); // extracellular slime left on the agar (0..1)
       this.chemOpen = new Float32Array(N).fill(1); // like open, but barriers let chemicals pass
       this.mucusVersion = 0;
+      this.ring = new Uint8Array(8);
       this.reserve = 0;     // plasmodium: shared biomass reserve (in agents), fed by food
       this.p = Object.assign({}, DEFAULTS, { maxAgents: Math.round(N * 0.12) });
       this.cap = 0; this.n = 0; this.t = 0;
@@ -335,6 +342,8 @@
                 if (xx >= 0 && xx < W) c += occ[yy * W + xx];
             }
             if (c - 1 < coh) ni = -1;   // minus the mover itself, which is adjacent
+            // and do not tear the body apart by leaving
+            else if (this.cuts(x | 0, y | 0, ni)) ni = -1;
           }
         }
         if (ni < 0) {
@@ -406,7 +415,9 @@
         const pd = bio
           ? (p.turnover * mucus[y * W + x] + p.starve * starving) * (1 - fed)
           : p.hunger * (1 - fed);
-        if (pd > 0 && random() < pd) { this.die(i, bio); continue; }
+        if (pd > 0 && random() < pd && !(bio && this.cuts(x, y, -1) && !this.mayTear(x, y))) {
+          this.die(i, bio); continue;
+        }
 
         if ((!bio && !this.moved[i]) || this.n >= p.maxAgents) continue;
         if (bio && this.reserve < 1) continue;   // no material to grow
@@ -479,6 +490,63 @@
         for (let xx = Math.max(0, x - 2), x1 = Math.min(W - 1, x + 2); xx <= x1; xx++)
           if (food[yy * W + xx] > 0) return 1;
       return 0;
+    }
+
+    // Digital topology: would emptying cell (x, y) split its occupied 8-neighbours into
+    // separate pieces? (Yokoi's connectivity number N8 > 1; `extra` counts as occupied.)
+    // The plasmodium is one cell: retraction and movement only remove such "simple"
+    // cells, so the body stays in one piece and leaves strands where it pulled back.
+    cuts(x, y, extra) {
+      const W = this.W, H = this.H, occ = this.occ, r = this.ring;
+      for (let d = 0; d < 8; d++) {
+        const nx = x + NB_DX[d], ny = y + NB_DY[d];
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) { r[d] = 0; continue; }
+        const c = ny * W + nx;
+        r[d] = occ[c] || c === extra ? 1 : 0;
+      }
+      let n8 = 0;
+      for (let d = 0; d < 8; d += 2) {
+        const a = 1 - r[d], b = 1 - r[(d + 1) & 7], c = 1 - r[(d + 2) & 7];
+        n8 += a - a * b * c;
+      }
+      return n8 > 1;
+    }
+    // A strand that closes a loop may tear when it carries no tube: unused connections are
+    // pruned (Tero's adaptation). A bridge whose loss would split the body never tears.
+    mayTear(x, y) {
+      const t = this.tube[y * this.W + x];
+      if (t >= 0.15 || random() >= this.p.tear * (1 - t / 0.15)) return false;
+      return this.closesLoop(x, y, 3000);
+    }
+    // are all occupied neighbours of (x, y) still connected without it? (bounded search:
+    // a very long loop counts as a bridge)
+    closesLoop(x, y, budget) {
+      const W = this.W, H = this.H, occ = this.occ, c0 = y * W + x;
+      if (!this.mark || this.mark.length !== occ.length) { this.mark = new Int32Array(occ.length); this.stamp = 0; }
+      const mark = this.mark, st = this.stack || (this.stack = []);
+      const s = ++this.stamp;
+      const nbs = [];
+      for (let d = 0; d < 8; d++) {
+        const nx = x + NB_DX[d], ny = y + NB_DY[d];
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H && occ[ny * W + nx]) nbs.push(ny * W + nx);
+      }
+      if (nbs.length < 2) return true;
+      mark[c0] = s; mark[nbs[0]] = s;
+      st.length = 0; st.push(nbs[0]);
+      let left = nbs.length - 1, n = 0;
+      while (st.length && n++ < budget) {
+        const c = st.pop(), cx = c % W, cy = (c / W) | 0;
+        for (let d = 0; d < 8; d++) {
+          const nx = cx + NB_DX[d], ny = cy + NB_DY[d];
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const k = ny * W + nx;
+          if (!occ[k] || mark[k] === s) continue;
+          mark[k] = s;
+          for (let j = 1; j < nbs.length; j++) if (nbs[j] === k) { if (--left === 0) return true; }
+          st.push(k);
+        }
+      }
+      return false;
     }
 
     die(i, bio) {

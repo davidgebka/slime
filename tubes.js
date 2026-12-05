@@ -2,6 +2,11 @@
 // Nodes are k×k blocks of simulation cells, edges connect 8 neighbours.
 // Flow:       Q = D/L · (p_i − p_j),   Kirchhoff: (L(D) + εI) p = b   (solved with PCG)
 // Adaptation: dD/dt = f(|Q|) − γ D,    f(q) = q^μ / (1 + q^μ)
+// Plasmodium: the body itself pumps (peristalsis, Alim et al. 2013). Each covered node
+// changes its volume as A·sin(ωt − φ), φ = k·u along the body axis. The system is linear,
+// so p(t) = P_c·sin ωt − P_s·cos ωt with L P_c = A cos φ, L P_s = A sin φ: two solves per
+// update give the whole oscillation, and its mean square flux feeds the adaptation.
+// The tubes react to that shear with a delay of about two minutes (Marbach et al. 2023).
 (function (global) {
   'use strict';
 
@@ -24,8 +29,9 @@
       const O = this.O = GW + 1, P = this.P = G + 2 * O;
       this.off = { E: 1, S: GW, SE: GW + 1, SW: GW - 1 };
       this.len = { E: 1, S: 1, SE: SQ2, SW: SQ2 };
-      this.D = {}; this.C = {}; this.open = {};
+      this.D = {}; this.C = {}; this.open = {}; this.F = {};
       for (const d of DIRS) {
+        this.F[d] = new Float32Array(P);   // plasmodium: delayed (low-pass) shear signal
         this.D[d] = new Float32Array(P);   // conductivity (state)
         this.C[d] = new Float64Array(P);   // effective conductance D_eff / L for this solve
         this.open[d] = new Uint8Array(P);  // geometrically possible
@@ -39,6 +45,14 @@
       this.b = new Float64Array(P);
       this.r = new Float64Array(P); this.z = new Float64Array(P);
       this.d = new Float64Array(P); this.Ad = new Float64Array(P);
+      this.pc = new Float64Array(P); this.ps = new Float64Array(P);   // pumping pressure fields
+      this.ac = new Float64Array(P); this.as = new Float64Array(P);   // pumping sources
+      this.foodNode = new Uint8Array(P);
+      this.pumpTurn = 0;
+      this.lo = this.O; this.hi = this.O + this.G;   // solver row range
+      this.comp = new Int32Array(P); this.compStack = new Int32Array(P);   // pieces of the network
+      // the contraction wave: origin and axis in cells, wave number (rad per cell)
+      this.wave = { ox: 0, oy: 0, ax: 1, ay: 0, kw: 0, on: false };
       this.terminals = [];   // arrays of padded node indices, one per food source
       this.pressure = [];    // warm-start pressure field per terminal as inlet
       this.active = 0;       // terminals taking part in the last solve
@@ -139,6 +153,7 @@
       }
       // keep warm-start pressures when the number of sources is unchanged
       if (terms.length !== this.terminals.length) this.pressure = terms.map(() => new Float64Array(this.P));
+      this.foodNode.set(isFood);
       this.terminals = terms;
       this.terminalsFrom = s.mapVersion;
     }
@@ -156,7 +171,7 @@
       }
     }
     resetLattice() { this.sync(); this.fill(1); this.splat(); }
-    clear() { this.fill(0); this.sim.tube.fill(0); }
+    clear() { this.fill(0); for (const d of DIRS) this.F[d].fill(0); this.sim.tube.fill(0); }
 
     // set D on every edge touching a node inside the disc
     paintDisc(cx, cy, r, value) {
@@ -205,8 +220,8 @@
     // ---- linear algebra -----------------------------------------------------
     // out = (L(C) + εI) x
     matvec(x, out) {
-      const GW = this.GW, O = this.O, E = this.C.E, S = this.C.S, SE = this.C.SE, SW = this.C.SW;
-      for (let j = O, e = O + this.G; j < e; j++) {
+      const GW = this.GW, E = this.C.E, S = this.C.S, SE = this.C.SE, SW = this.C.SW;
+      for (let j = this.lo, e = this.hi; j < e; j++) {
         const xi = x[j];
         out[j] = EPS * xi
           + E[j] * (xi - x[j + 1]) + E[j - 1] * (xi - x[j - 1])
@@ -217,8 +232,9 @@
     }
 
     // preconditioned conjugate gradients, warm-started from p
+    // (only over the rows [lo, hi) that hold conducting edges: elsewhere nothing flows)
     solve(p, maxIt, tol) {
-      const O = this.O, e = O + this.G, b = this.b, r = this.r, z = this.z, d = this.d, Ad = this.Ad, M = this.diag;
+      const O = this.lo, e = this.hi, b = this.b, r = this.r, z = this.z, d = this.d, Ad = this.Ad, M = this.diag;
       this.matvec(p, Ad);
       let bb = 0, rz = 0;
       for (let j = O; j < e; j++) {
@@ -249,6 +265,95 @@
       return it;
     }
 
+    // ---- peristalsis ----------------------------------------------------------
+    // Sources of the contraction wave. It runs along the body from the old, slime-covered
+    // rear towards the fresh front; its wavelength is the body's length (Alim et al. 2013).
+    // Nodes on food contract harder. Returns false if there is no body to pump.
+    pumpSources() {
+      const s = this.sim, p = s.p, W = s.W, O = this.O, e = O + this.G, cover = this.cover;
+      const mucus = s.mucus, food = this.foodNode, ac = this.ac, as = this.as, wv = this.wave;
+      let sw = 0, sx = 0, sy = 0, fw = 0, fx = 0, fy = 0, nodes = 0;
+      for (let j = O; j < e; j++) {
+        const c = cover[j];
+        if (c < 0.05) continue;
+        nodes++;
+        const x = this.cx[j], y = this.cy[j], fresh = c * (1 - mucus[(y | 0) * W + (x | 0)]);
+        sw += c; sx += c * x; sy += c * y;
+        fw += fresh; fx += fresh * x; fy += fresh * y;
+      }
+      if (nodes < 3) { wv.on = false; return false; }
+      const ox = sx / sw, oy = sy / sw;
+      let ax = wv.ax, ay = wv.ay;
+      if (fw > 1e-6) {
+        const dx = fx / fw - ox, dy = fy / fw - oy, l = Math.hypot(dx, dy);
+        if (l > 0.5) { ax = dx / l; ay = dy / l; }
+      }
+      let umin = Infinity, umax = -Infinity;
+      for (let j = O; j < e; j++) {
+        if (cover[j] < 0.05) continue;
+        const u = (this.cx[j] - ox) * ax + (this.cy[j] - oy) * ay;
+        if (u < umin) umin = u;
+        if (u > umax) umax = u;
+      }
+      const kw = 2 * Math.PI / (Math.max(umax - umin, 4 * this.k) * p.waveLen);
+      for (let j = O; j < e; j++) {
+        const c = cover[j];
+        if (c < 0.05) { ac[j] = as[j] = 0; continue; }
+        const A = c * (1 + p.foodPump * food[j]);
+        const ph = kw * ((this.cx[j] - ox) * ax + (this.cy[j] - oy) * ay);
+        ac[j] = A * Math.cos(ph); as[j] = A * Math.sin(ph);
+      }
+      // volume is conserved within each connected piece of the network: remove each
+      // piece's mean, or its pressure would run away (only the tiny grounding holds it)
+      this.zeroMeanPerPiece();
+      let norm = 0;
+      for (let j = O; j < e; j++) norm += Math.hypot(ac[j], as[j]);
+      // like the unit inflow of a food source: half the pumped volume flows each way
+      norm = norm > 1e-9 ? 2 / norm : 0;
+      for (let j = O; j < e; j++) { ac[j] *= norm; as[j] *= norm; }
+      wv.ox = ox; wv.oy = oy; wv.ax = ax; wv.ay = ay; wv.kw = kw; wv.on = true;
+      return true;
+    }
+
+    zeroMeanPerPiece() {
+      const O = this.O, e = O + this.G, GW = this.GW, comp = this.comp, st = this.compStack;
+      const C = this.C, ac = this.ac, as = this.as, cover = this.cover;
+      comp.fill(-1);
+      const nb = [1, -1, GW, -GW, GW + 1, -GW - 1, GW - 1, -GW + 1];
+      const edge = (j, k) => {   // conductance between j and neighbour slot k
+        switch (k) {
+          case 0: return C.E[j]; case 1: return C.E[j - 1];
+          case 2: return C.S[j]; case 3: return C.S[j - GW];
+          case 4: return C.SE[j]; case 5: return C.SE[j - GW - 1];
+          case 6: return C.SW[j]; default: return C.SW[j - GW + 1];
+        }
+      };
+      let id = 0;
+      for (let j0 = O; j0 < e; j0++) {
+        if (comp[j0] >= 0 || (ac[j0] === 0 && as[j0] === 0)) continue;
+        let top = 0, w = 0, sc = 0, ss = 0, n = 0;
+        st[top++] = j0; comp[j0] = id;
+        // first pass: collect the piece and its sums
+        let head = 0;
+        while (head < top) {
+          const j = st[head++];
+          n++; w += cover[j]; sc += ac[j]; ss += as[j];
+          for (let k = 0; k < 8; k++) {
+            const m = j + nb[k];
+            if (m < O || m >= e || comp[m] >= 0 || edge(j, k) <= 0) continue;
+            comp[m] = id; st[top++] = m;
+          }
+        }
+        // a piece too small to pump, or isolated nodes, get no source at all
+        if (n < 3 || w <= 0) { for (let i = 0; i < top; i++) ac[st[i]] = as[st[i]] = 0; }
+        else {
+          const mc = sc / w, ms = ss / w;
+          for (let i = 0; i < top; i++) { const j = st[i]; ac[j] -= cover[j] * mc; as[j] -= cover[j] * ms; }
+        }
+        id++;
+      }
+    }
+
     // ---- one adaptation step -------------------------------------------------
     update() {
       const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
@@ -260,15 +365,24 @@
       // effective conductances and the Jacobi preconditioner
       const M = this.diag;
       for (let j = O; j < e; j++) M[j] = EPS;
+      let jmin = e, jmax = O;
       for (const d of DIRS) {
         const D = this.D[d], C = this.C[d], open = this.open[d], off = this.off[d], invL = 1 / this.len[d];
         for (let j = O; j < e; j++) {
           if (!open[j]) { C[j] = 0; continue; }
-          const c = combined ? Math.min(cover[j], cover[j + off]) * (p.dBase + D[j]) : D[j];
+          // (combined: a barely covered node does not conduct; vanishing conductances
+          // would only wreck the conditioning of the solve)
+          const cv = combined ? Math.min(cover[j], cover[j + off]) : 1;
+          const c = combined ? (cv < 0.01 ? 0 : cv * (p.dBase + D[j])) : D[j];
           C[j] = c * invL;
           M[j] += C[j]; M[j + off] += C[j];
+          if (c > 0) { if (j < jmin) jmin = j; if (j + off > jmax) jmax = j + off; }
         }
       }
+      // rows the solver has to visit (whole rows plus one: keeps the stencil inside)
+      const GW = this.GW;
+      this.lo = jmin > jmax ? O : Math.max(O, O + (((jmin - O) / GW | 0) - 1) * GW);
+      this.hi = jmin > jmax ? O : Math.min(e, O + (((jmax - O) / GW | 0) + 2) * GW);
 
       // terminals taking part: all of them, or (combined) those the slime reached
       const act = [];
@@ -286,27 +400,54 @@
       const gain = p.flow * this.flowScale * Math.sqrt(Math.max(1, act.length - 1));
       this.computeLight();
       const light = this.light, ld = p.lightDecay;
-      if (act.length >= 2) {
-        // one food source feeds, all others drain (Tero 2010); round robin over sources
-        // with two sources, "B feeds" is exactly the negative of "A feeds" (same |Q|):
-        // keep refining one pressure field instead of alternating between two
-        const inlet = act.length === 2 ? act[0] : act[this.turn++ % act.length];
-        this.lastInlet = inlet;
-        const b = this.b;
-        b.fill(0);
-        for (const t of act) {
-          const nodes = this.terminals[t];
-          const q = t === inlet ? 1 / nodes.length : -1 / ((act.length - 1) * nodes.length);
-          for (const j of nodes) b[j] += q;
+      const bio = s.model === 'plasmodium';
+      const pump = bio && p.pump > 0 && this.pumpSources();
+      if (!pump) this.wave.on = false;
+      if (act.length >= 2 || pump) {
+        const b = this.b, haveFood = act.length >= 2;
+        let pr = null;
+        if (haveFood) {
+          // one food source feeds, all others drain (Tero 2010); round robin over sources
+          // with two sources, "B feeds" is exactly the negative of "A feeds" (same |Q|):
+          // keep refining one pressure field instead of alternating between two
+          const inlet = act.length === 2 ? act[0] : act[this.turn++ % act.length];
+          this.lastInlet = inlet;
+          b.fill(0);
+          for (const t of act) {
+            const nodes = this.terminals[t];
+            const q = t === inlet ? 1 / nodes.length : -1 / ((act.length - 1) * nodes.length);
+            for (const j of nodes) b[j] += q;
+          }
+          pr = this.pressure[inlet];
+          this.iterations = this.solve(pr, p.iters, 1e-3);
+        } else this.iterations = 0;
+        const pc = this.pc, ps = this.ps;
+        if (pump) {
+          // the shear signal is low-pass filtered anyway: refine one of the two warm-started
+          // fields per update, in turn, with a small iteration budget (long thin strands
+          // are nearly 1D chains, on which CG converges slowly)
+          const it = Math.max(5, p.iters >> 1);
+          if ((this.pumpTurn++ & 1) === 0) { b.set(this.ac); this.iterations += this.solve(pc, it, 1e-3); }
+          else { b.set(this.as); this.iterations += this.solve(ps, it, 1e-3); }
         }
-        const pr = this.pressure[inlet];
-        this.iterations = this.solve(pr, p.iters, 1e-3);
+        // pumping gain; the oscillating flux enters with its mean square (amplitude²/2)
+        const gp2 = pump ? Math.pow(p.pump * this.flowScale, 2) * 0.5 : 0;
+        // low-pass filter of the shear: the tube wall lags behind the flow
+        const lag = bio ? Math.min(1, p.tubeEvery * s.secPerStep / Math.max(1e-3, p.shearDelay)) : 1;
 
         for (const d of DIRS) {
-          const D = this.D[d], C = this.C[d], open = this.open[d], off = this.off[d];
+          const D = this.D[d], C = this.C[d], open = this.open[d], off = this.off[d], F = this.F[d];
           for (let j = O; j < e; j++) {
             if (!open[j]) continue;
-            const q = Math.abs(C[j] * (pr[j] - pr[j + off])) * gain;
+            const Cj = C[j];
+            let q2 = 0;
+            if (haveFood) { const qf = Cj * (pr[j] - pr[j + off]) * gain; q2 = qf * qf; }
+            if (pump) {
+              const qc = Cj * (pc[j] - pc[j + off]), qs = Cj * (ps[j] - ps[j + off]);
+              q2 += gp2 * (qc * qc + qs * qs);
+            }
+            let q = Math.sqrt(q2);
+            if (bio) q = F[j] += (q - F[j]) * lag;
             const qm = mu === 1 ? q : Math.pow(q, mu);
             const l = light[j] > light[j + off] ? light[j] : light[j + off];
             if (l >= 1) { D[j] = 0; continue; }                 // poison destroys tubes
