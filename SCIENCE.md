@@ -143,6 +143,8 @@ Original geprüft werden.
 Vereinfachung: Wir simulieren keine Kontinuumsmechanik (Gel-Sol, Calcium, Aktomyosin). Die
 Modelle sind phänomenologisch und an den Messwerten oben ausgerichtet.
 
+Aktueller Stand, offene Probleme und nächste Schritte: [ROADMAP.md](ROADMAP.md).
+
 ### 3.1 Stand Phase 1: Modell „Plasmodium“
 
 Neues viertes Modell neben Agenten (Jones), Röhren (Tero) und Kombi. Es baut auf Kombi auf
