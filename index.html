@@ -6,17 +6,46 @@
 <title>PHYSARUM – Schleimpilz-Simulation</title>
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="themes/lab.css" id="theme-lab">
+<link rel="stylesheet" href="themes/paper.css" id="theme-paper">
+<script>
+  // choose the theme before the first paint: address (#dish-12~paper) > last choice > lab
+  (function () {
+    var m = /~([a-z]+)$/.exec(location.hash), t = m ? m[1] : null;
+    try { t = t || localStorage.getItem('physarum.theme'); } catch (e) {}
+    if (!document.getElementById('theme-' + t)) t = 'lab';
+    document.documentElement.setAttribute('data-theme', t);
+    var links = document.querySelectorAll('link[id^="theme-"]');
+    for (var i = 0; i < links.length; i++) links[i].disabled = links[i].id !== 'theme-' + t;
+  })();
+</script>
 </head>
 <body>
-<main id="stage">
-  <canvas id="view"></canvas>
-  <div id="status"></div>
-  <div id="hint"></div>
-  <div id="scalebar" hidden><i></i><span>1 cm</span></div>
-</main>
+<header id="article-head" class="article-only">
+  <div class="article-bar"><button class="theme-toggle"><span class="label"></span><kbd>P</kbd></button></div>
+  <p class="kicker"></p>
+  <h1 class="title"></h1>
+  <p class="meta"></p>
+</header>
+
+<figure id="fig-main">
+  <main id="stage">
+    <div id="plate">
+      <canvas id="view"></canvas>
+      <div id="scalebar" hidden><i></i><span>1 cm</span></div>
+    </div>
+    <div id="status"></div>
+    <div id="hint"></div>
+  </main>
+  <p id="dataline" class="article-only"></p>
+  <figcaption id="fig-caption" class="article-only"></figcaption>
+</figure>
 <div id="cursor" hidden></div>
 
+<section id="article-abstract" class="article-only"></section>
+
 <aside id="panel"></aside>
+
+<footer id="article-end" class="article-only"></footer>
 
 <script src="tubes.js"></script>
 <script src="sim.js"></script>
@@ -25,6 +54,7 @@
 <script src="content.js"></script>
 <script src="themes.js"></script>
 <script src="ui.js"></script>
+<script src="article.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

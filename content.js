@@ -120,7 +120,119 @@
       steps: 'T', agents: 'Agenten', body: 'Zellkörper', tubes: 'Röhren', sources: 'Quellen',
       fps: 'FPS', step: 'Schritt', paused: 'pausiert',
     },
+
+    // ---- article theme ---------------------------------------------------
+    // Inline markup in article texts: *italic*, **bold**, [[key]] or [[key1,key2]] = citation
+    // (numbered in order of first appearance), {{fn:id}} = footnote marker.
+    article: {
+      type: 'Simulation',
+      labels: {
+        abstract: 'Zusammenfassung', methods: 'Methoden', references: 'Literatur',
+        notes: 'Anmerkungen', data: 'Daten und Code', fig: 'Abb.', table: 'Tab.',
+        model: 'Modell', scenario: 'Szenario', seed: 'Seed', grid: 'Raster', cells: 'Zellen',
+        steps: 'Schritte', paused: 'pausiert', sources: 'Quellen', agents: 'Agenten', body: 'Zellkörper',
+        symbol: 'Symbol', quantity: 'Größe', value: 'Wert', keys: 'Tastatur',
+      },
+      scenarios: {
+        dish: {
+          subject: 'Biophysik',
+          title: 'Netzbildung zwischen verteilten Futterquellen',
+          abstract: 'Das Plasmodium von *Physarum polycephalum* ist eine einzige vielkernige Zelle ohne Nervensystem. Zwischen Futterquellen bildet es ein Netz aus Röhren, das Transportweg, Materialaufwand und Ausfallsicherheit gegeneinander abwägt.[[tero2010]] In dieser Simulation liegt das Impfstück in der Mitte der Schale, das Futter ist ringsum verteilt. Beobachtet wird, wie der Körper die Quellen findet und zu einem Netz verbindet.',
+          caption: 'Netzbildung in der Petrischale',
+        },
+        maze: {
+          subject: 'Verhaltensbiologie',
+          title: 'Kürzeste Wege durch ein Labyrinth',
+          abstract: 'Nakagaki und Kollegen füllten ein Labyrinth aus Agar mit einem Plasmodium und legten an zwei Ausgängen Futter aus. Der Körper zog sich aus den Sackgassen zurück, bis eine Röhre entlang des kürzesten Weges übrig blieb.[[nakagaki2000]] Hier füllt ein adaptives Röhrennetz das Labyrinth: Röhren mit starkem Fluss werden dicker, die übrigen bilden sich zurück.[[tero2007]]',
+          caption: 'Ein Röhrennetz zieht sich auf den kürzesten Weg zurück',
+        },
+        tokyo: {
+          subject: 'Netzwerkbiologie',
+          title: 'Ein adaptives Röhrennetz im Vergleich zum Bahnnetz um Tokio',
+          abstract: 'Tero et al. legten Futter an die Orte der Städte im Großraum Tokio und bildeten Hindernisse durch Licht nach, das der Schleimpilz meidet. Das entstandene Netz war in Kosten, Transport-Effizienz und Ausfallsicherheit mit dem realen Bahnnetz vergleichbar.[[tero2010]] Die Simulation verwendet ein Röhrenmodell derselben Arbeitsgruppe[[tero2007]]: 27 Städte als Futter, das Meer als Wand, die Berge im Westen als Licht.',
+          caption: 'Röhrennetz zwischen 27 Städten um Tokio',
+        },
+        voronoi: {
+          subject: 'Morphogenese',
+          title: 'Voronoi-Zerlegung durch abstoßende Reize',
+          abstract: 'Abstoßende Reize verformen das Netz eines Schleimpilzes so, dass seine Stränge entlang der Mittellinien zwischen den Reizquellen verlaufen. Jones und Adamatzky nutzten das in einem Agentenmodell, um verallgemeinerte Voronoi-Diagramme anzunähern.[[jonesAdamatzky2015]] In der Simulation teilen Abstoßer die Fläche, und der Körper bleibt auf den Mittellinien.',
+          caption: 'Abstoßer zerlegen die Fläche in Voronoi-Zellen',
+        },
+        trap: {
+          subject: 'Verhaltensbiologie',
+          title: 'Die eigene Schleimspur als ausgelagertes Gedächtnis',
+          abstract: 'Ein wanderndes Plasmodium hinterlässt extrazellulären Schleim und meidet beim Erkunden Boden, der schon damit bedeckt ist. Reid et al. setzten Plasmodien vor eine U-förmige Barriere mit Glucose dahinter: Auf sauberem Agar erreichten 23 von 24 das Futter, auf vorab mit Schleim beschichtetem Agar nur 8 von 24.[[reid2012]] Die Simulation stellt diesen Versuch mit geeichter Zeit und geeichtem Maßstab nach.{{fn:calib}}',
+          caption: 'Ausbruch aus einer U-förmigen Falle',
+        },
+        'trap-coated': {
+          subject: 'Verhaltensbiologie',
+          title: 'Kontrollversuch: U-Falle auf schleimbedecktem Agar',
+          abstract: 'Derselbe Aufbau wie im Fallen-Versuch, aber der Agar ist vorab vollständig mit Schleim bedeckt. Damit fehlt dem Plasmodium der Hinweis, wo es schon gesucht hat. Bei Reid et al. erreichten unter dieser Bedingung nur 8 von 24 Plasmodien das Futter.[[reid2012]]{{fn:calib}}',
+          caption: 'U-Falle auf schleimbedecktem Agar',
+        },
+        empty: {
+          subject: 'Methoden',
+          title: 'Freier Versuchsaufbau',
+          abstract: 'Eine leere Schale. Impfstücke, Futter, Barrieren, Abstoßer und Gift werden mit den Werkzeugen selbst gesetzt (siehe Methoden).',
+          caption: 'Freier Versuchsaufbau',
+        },
+      },
+      models: {
+        plasmodium: 'Das Modell Plasmodium koppelt Agenten und Röhrennetz und ergänzt drei Regeln: Die Front meidet die eigene Schleimspur,[[reid2012]] Wachstum und Futter bilanzieren einen gemeinsamen Massevorrat, und der hintere Körper wird auf altem Schleim abgebaut, sodass der Körper wandert. Uhr und Maßstab sind auf eine Wanderungsgeschwindigkeit von etwa 1,5 cm/h geeicht.[[alim2018]]{{fn:calib}}{{fn:pheno}}',
+        agents: 'Agentenmodell nach Jones[[jones2010]]: Jeder Agent tastet mit drei Sensoren die Spur vor sich ab, dreht sich zum stärksten Reiz, bewegt sich und legt Spur ab. Je nach Umgebung vermehren sich Agenten oder sterben.{{fn:pheno}}',
+        tubes: 'Röhrenmodell nach Tero et al.[[tero2007]]: Auf einem Gitter fließt Protoplasma nach den Kirchhoffschen Regeln zwischen den Futterquellen. Die Leitfähigkeit einer Röhre wächst mit dem Fluss durch sie (Exponent *μ*) und zerfällt sonst (Rate *γ*); der Gesamtfluss ist *I*₀.{{fn:pheno}}',
+        combined: 'Kopplung beider Modelle: Agenten erkunden die Fläche,[[jones2010]] das Röhrennetz optimiert den Transport zwischen den erreichten Quellen[[tero2007]] und lenkt die Agenten zurück auf die Röhren.{{fn:pheno}}',
+      },
+      views: {
+        pixel: 'Rohdaten, jede Zelle einzeln',
+        body: 'geglättete Dichte des Körpers',
+        gloss: 'beleuchtetes Höhenfeld aus der Körperdichte',
+      },
+      // what the legend says for each kind of cell present in the dish
+      legend: {
+        slime: 'gelb: Plasmodium', food: 'weiß: Futter', wall: 'grau: Barriere',
+        repel: 'blau: Abstoßer (wirkt wie Licht)', poison: 'rot: Gift', mucus: 'matter Schleier: Schleimspur',
+        field: 'Hof: Duftfeld',
+      },
+      scale: { calibrated: 'Maßstabsbalken: 1 cm.', none: 'Ohne physikalischen Maßstab; Zeit in Simulationsschritten.' },
+      tables: {
+        agents: 'Parameter des Agentenmodells[[jones2010]]',
+        tubes: 'Parameter des Röhrenmodells[[tero2007]]',
+        bio: 'Parameter des Plasmodiums',
+      },
+      footnotes: {
+        calib: 'Zeit und Maßstab sind nur im Modell Plasmodium physikalisch geeicht: Schalenbreite {dish}, bei diesem Raster entspricht ein Schritt etwa {sec}. Die übrigen Modelle zählen Simulationsschritte.',
+        pheno: 'Die Modelle sind phänomenologisch. Kontinuumsmechanik (Gel-Sol-Übergang, Calcium, Aktomyosin) wird nicht simuliert.',
+      },
+      data: 'Jeder Lauf ist über Szenario und Seed reproduzierbar; dieser Lauf hat die Adresse {hash}. Biologische Grundlagen und Messwerte: SCIENCE.md; Röhrenmodell: TUBES.md.',
+      // table symbols (paper only); Jones 2010 notation for the agent parameters
+      notation: { sa: 'SA', ra: 'RA', so: 'SO', ss: 'SS', dep: 'depT', tdt: 'Δ*t*' },
+    },
+
+    // Nature reference style: up to five authors, otherwise first author et al.
+    refs: {
+      reid2012: { authors: ['Reid, C. R.', 'Latty, T.', 'Dussutour, A.', 'Beekman, M.'], title: 'Slime mold uses an externalized spatial “memory” to navigate in complex environments', journal: 'Proc. Natl Acad. Sci. USA', volume: '109', pages: '17490–17494', year: 2012, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC3491460' },
+      alim2013: { authors: ['Alim, K.', 'Amselem, G.', 'Peaudecerf, F.', 'Brenner, M. P.', 'Pringle, A.'], title: 'Random network peristalsis in *Physarum polycephalum* organizes fluid flows across an individual', journal: 'Proc. Natl Acad. Sci. USA', volume: '110', pages: '13306–13311', year: 2013, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC3746869' },
+      alim2017: { authors: ['Alim, K.', 'Andrew, N.', 'Pringle, A.', 'Brenner, M. P.'], title: 'Mechanism of signal propagation in *Physarum polycephalum*', journal: 'Proc. Natl Acad. Sci. USA', volume: '114', pages: '5136–5141', year: 2017, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5441820' },
+      alim2018: { authors: ['Alim, K.'], title: 'Fluid flows shaping organism morphology', journal: 'Phil. Trans. R. Soc. B', volume: '373', pages: '20170112', year: 2018, url: 'https://doi.org/10.1098/rstb.2017.0112' },
+      kramar2021: { authors: ['Kramar, M.', 'Alim, K.'], title: 'Encoding memory in tube diameter hierarchy of living flow network', journal: 'Proc. Natl Acad. Sci. USA', volume: '118', pages: 'e2007815118', year: 2021, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7958412' },
+      marbach2023: { authors: ['Marbach, S.', 'Ziethen, N.', 'Bastin, L.', 'Bäuerle, F. K.', 'Alim, K.'], title: 'Vein fate determined by flow-based but time-delayed integration of network architecture', journal: 'eLife', volume: '12', pages: 'e78100', year: 2023, url: 'https://doi.org/10.7554/eLife.78100' },
+      dussutour2010: { authors: ['Dussutour, A.', 'Latty, T.', 'Beekman, M.', 'Simpson, S. J.'], title: 'Amoeboid organism solves complex nutritional challenges', journal: 'Proc. Natl Acad. Sci. USA', volume: '107', pages: '4607–4611', year: 2010, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2842061' },
+      saigusa2008: { authors: ['Saigusa, T.', 'Tero, A.', 'Nakagaki, T.', 'Kuramoto, Y.'], title: 'Amoebae anticipate periodic events', journal: 'Phys. Rev. Lett.', volume: '100', pages: '018101', year: 2008, url: 'https://eprints.lib.hokudai.ac.jp/repo/huscap/all/33004/PhysRevLett_100_018101.pdf' },
+      boisseau2016: { authors: ['Boisseau, R. P.', 'Vogel, D.', 'Dussutour, A.'], title: 'Habituation in non-neural organisms: evidence from slime moulds', journal: 'Proc. R. Soc. B', volume: '283', pages: '20160446', year: 2016, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4855389' },
+      vogel2016: { authors: ['Vogel, D.', 'Dussutour, A.'], title: 'Direct transfer of learned behaviour via cell fusion in non-neural organisms', journal: 'Proc. R. Soc. B', volume: '283', pages: '20162382', year: 2016 },
+      latty2011: { authors: ['Latty, T.', 'Beekman, M.'], title: 'Speed–accuracy trade-offs during foraging decisions in the acellular slime mould *Physarum polycephalum*', journal: 'Proc. R. Soc. B', volume: '278', pages: '539–545', year: 2011, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC3025689' },
+      tero2010: { authors: ['Tero, A.', 'Takagi, S.', 'Saigusa, T.', 'Ito, K.', 'Bebber, D. P.', 'Fricker, M. D.', 'Yumiki, K.', 'Kobayashi, R.', 'Nakagaki, T.'], title: 'Rules for biologically inspired adaptive network design', journal: 'Science', volume: '327', pages: '439–442', year: 2010, url: 'https://pubmed.ncbi.nlm.nih.gov/20093467/' },
+      tero2007: { authors: ['Tero, A.', 'Kobayashi, R.', 'Nakagaki, T.'], title: 'A mathematical model for adaptive transport network in path finding by true slime mold', journal: 'J. Theor. Biol.', volume: '244', pages: '553–564', year: 2007, url: 'https://www.iasi.cnr.it/~vbonifaci/semcn/Tero2007.pdf' },
+      nakagaki2000: { authors: ['Nakagaki, T.', 'Yamada, H.', 'Tóth, Á.'], title: 'Maze-solving by an amoeboid organism', journal: 'Nature', volume: '407', pages: '470', year: 2000, url: 'https://ui.adsabs.harvard.edu/abs/2000Natur.407..470N/abstract' },
+      jones2010: { authors: ['Jones, J.'], title: 'Characteristics of pattern formation and evolution in approximations of *Physarum* transport networks', journal: 'Artif. Life', volume: '16', pages: '127–153', year: 2010, url: 'https://uwe-repository.worktribe.com/output/980579' },
+      jonesAdamatzky2015: { authors: ['Jones, J.', 'Adamatzky, A.'], title: 'Slime mould inspired generalised Voronoi diagrams with repulsive fields', preprint: 'https://arxiv.org/abs/1503.06973', year: 2015 },
+      daniel1962: { authors: ['Daniel, J. W.', 'Rusch, H. P.'], title: 'Method for inducing sporulation of pure cultures of the myxomycete *Physarum polycephalum*', journal: 'J. Bacteriol.', volume: '83', pages: '234–240', year: 1962, url: 'https://doi.org/10.1128/jb.83.2.234-240.1962' },
+    },
   };
+
+  // table notation (article theme) travels with the parameter definition
+  for (const g in C.params) for (const d of C.params[g]) if (C.article.notation[d.k]) d.notation = C.article.notation[d.k];
 
   global.PhysarumContent = C;
 })(typeof window !== 'undefined' ? window : globalThis);

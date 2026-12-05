@@ -11,10 +11,17 @@
   // "Selektion" + "μ" → name and symbol as separate spans
   const labelHTML = (d) => `<span class="name">${esc(d.label)}</span>${d.symbol ? ` <span class="sym">${esc(d.symbol)}</span>` : ''}`;
 
+  // decimal separator of the active theme (the article theme typesets German: 1,5)
+  const numberStyle = { decimal: '.' };
+  function setNumberStyle(theme) { numberStyle.decimal = theme.decimal || '.'; }
+
+  // table symbol (article theme): Jones notation upright (SA), *x* italic, Greek symbols italic
+  const tableSym = (d) => d.notation ? esc(d.notation).replace(/\*(.+?)\*/g, '<i>$1</i>') : d.symbol ? `<i>${esc(d.symbol)}</i>` : '';
+
   // number with unit: degrees and × attach, other units get a space
   function formatValue(d, v) {
     if (d.format === 'k') return (v / 1000).toFixed(0) + 'k';
-    const n = String(+(+v).toFixed(d.digits === undefined ? 4 : d.digits));
+    const n = String(+(+v).toFixed(d.digits === undefined ? 4 : d.digits)).replace('.', numberStyle.decimal);
     if (!d.unit) return n;
     return n + (d.unit === '°' || d.unit === '×' ? d.unit : ' ' + d.unit);
   }
@@ -23,7 +30,7 @@
     const wrap = document.createElement('div');
     wrap.className = 'param';
     wrap.dataset.k = d.k || '';
-    wrap.innerHTML = `<div class="row"><span class="label">${labelHTML(d)}</span><span class="val"></span></div>
+    wrap.innerHTML = `<div class="row"><span class="label"><span class="tsym">${tableSym(d)}</span>${labelHTML(d)}</span><span class="val"></span></div>
       <input type="range" min="${d.min}" max="${d.max}" step="${d.step}" aria-label="${esc(d.label)}">`;
     const input = wrap.querySelector('input'), val = wrap.querySelector('.val');
     const show = () => { val.textContent = formatValue(d, get()); };
@@ -42,16 +49,23 @@
 
   function buildPanel(root, C, scenarios) {
     const S = C.sections, T = C.text;
+    const AL = C.article.labels;
+    // caption and header row of a parameter table (shown by the article theme only)
+    const table = (g) => `<p class="tcap article-only" data-group="${g}"></p>
+    <div class="thead article-only"><span>${esc(AL.symbol)}</span><span>${esc(AL.quantity)}</span><span>${esc(AL.value)}</span><span></span></div>`;
     const segButtons = (items, attr) => items.map((x) => `<button data-${attr}="${x.id}">${esc(x.label)}</button>`).join('');
     root.innerHTML = `
   <header>
     <h1>${esc(C.app.title)}</h1>
     <p class="dim note">${esc(C.app.subtitle)}</p>
+    <button class="theme-toggle"><span class="label"></span>${kbd('P')}</button>
     <div class="mbar">
       <button id="m-play" aria-label="${esc(T.play)}">${ico('pause')}</button>
       <button id="panel-toggle" aria-label="${esc(T.settings)}" aria-expanded="false">${ico('menu')}</button>
     </div>
   </header>
+
+  <h2 class="methods-title article-only">${esc(C.article.labels.methods)}</h2>
 
   <section id="scenario-section">
     <h2>${esc(S.scenario)}</h2>
@@ -67,6 +81,7 @@
     <h2>${esc(S.model)}</h2>
     <div class="grid2" id="model">${segButtons(C.models, 'model')}</div>
     <p class="dim small note" id="model-note"></p>
+    <p class="article-only" id="model-text"></p>
   </section>
 
   <section id="tool-section">
@@ -74,6 +89,7 @@
     <div id="tools" class="grid2">
       ${C.tools.map((t, i) => `<button data-tool="${t.id}"><span class="swatch${t.ring ? ' ring' : ''}" style="--c: var(${t.color})"></span><span>${esc(t.label)}</span>${kbd(i + 1)}</button>`).join('')}
     </div>
+    <p class="article-only" id="tool-hint"></p>
     <div id="brush-slot"></div>
   </section>
 
@@ -97,19 +113,19 @@
   <section id="tube-section">
     <h2>${esc(S.tubes)}</h2>
     <button id="tube-reset" class="wide">${esc(T.tubeLattice)}</button>
-    <div id="tube-params"></div>
+    ${table('tubes')}<div id="tube-params" class="ptable"></div>
   </section>
 
   <section id="bio-section">
     <h2>${esc(S.bio)}</h2>
-    <div id="bio-params"></div>
+    ${table('bio')}<div id="bio-params" class="ptable"></div>
     <p class="dim small"><span class="note">${esc(T.secPerStep)}</span> <b id="sec-per-step"></b> · <span class="note">${esc(T.dish)}</span> <b id="dish-mm"></b></p>
   </section>
 
   <section id="agent-section">
     <h2>${esc(S.agents)}</h2>
     <div class="seg" id="presets">${segButtons(C.presets, 'preset')}</div>
-    <div id="params"></div>
+    ${table('agents')}<div id="params" class="ptable"></div>
   </section>
 
   <section id="grid-section">
@@ -118,7 +134,7 @@
     <p class="dim small note">${esc(T.gridNote)}</p>
   </section>
 
-  <footer class="dim small">${keyHelp(C.keys)}</footer>`;
+  <footer class="dim small"><span class="article-only">${esc(AL.keys)}: </span>${keyHelp(C.keys)}</footer>`;
   }
 
   // the play / pause buttons: icon and label follow the state
@@ -133,5 +149,5 @@
     }
   }
 
-  global.PhysarumUI = { buildPanel, slider, formatValue, setPlaying };
+  global.PhysarumUI = { buildPanel, slider, formatValue, setPlaying, setNumberStyle };
 })(window);

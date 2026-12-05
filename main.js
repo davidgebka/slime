@@ -11,7 +11,8 @@
 
   const C = window.PhysarumContent;
   const UI = window.PhysarumUI;
-  const { THEMES } = window.PhysarumThemes;
+  const Themes = window.PhysarumThemes, { THEMES } = Themes;
+  const Article = window.PhysarumArticle;
   const TOOLS = C.tools;
   const MODEL_NOTES = Object.fromEntries(C.models.map((m) => [m.id, m.note]));
   const PRESETS = Object.fromEntries(C.presets.map((p) => [p.id, p.values]));
@@ -26,7 +27,10 @@
     painting: false, paintTool: null, last: null,
   };
 
-  let sim, renderer, theme = THEMES[document.documentElement.dataset.theme] || THEMES.lab, uiReady = false;
+  let sim, renderer, uiReady = false;
+  // the theme was chosen in index.html before the first paint
+  state.theme = THEMES[document.documentElement.dataset.theme] ? document.documentElement.dataset.theme : Themes.DEFAULT;
+  let theme = THEMES[state.theme];
   function newSeed() { return 1 + Math.floor(Math.random() * 99999); }
   const colorOf = {};
   const readToolColors = () => {
@@ -61,10 +65,16 @@
     $$('#scenarios button[data-scenario]').forEach((b) => b.classList.toggle('on', b.dataset.scenario === sc.id));
     $('#scenario-note').textContent = (C.scenarios[sc.id] && C.scenarios[sc.id].note) || sc.text;
     $('#seed').textContent = sc.id === 'empty' ? '–' : seed;
-    history.replaceState(null, '', '#' + sc.id + (sc.id === 'empty' ? '' : '-' + seed));
+    writeHash();
+    markArticle();
+  }
+  // the address holds scenario, seed and a theme other than the default: #trap-coated-12~paper
+  function writeHash() {
+    const t = state.theme === Themes.DEFAULT ? '' : '~' + state.theme;
+    history.replaceState(null, '', '#' + state.scenario + (state.scenario === 'empty' ? '' : '-' + state.seed) + t);
   }
   function scenarioFromHash() {
-    const m = /^#([a-z]+)(?:-(\d+))?$/.exec(location.hash);
+    const m = /^#([a-z]+(?:-[a-z]+)*)(?:-(\d+))?(?:~[a-z]+)?$/.exec(location.hash);
     if (m && SCENARIOS.some((x) => x.id === m[1])) { state.scenario = m[1]; if (m[2]) state.seed = +m[2]; }
   }
 
@@ -80,11 +90,11 @@
   // ---- UI building ------------------------------------------------------
   // the panel markup comes from ui.js (built at startup); here only the behaviour
   const paramEls = [];
-  let brushEl;
+  let brushEl, speedEl;
   function buildUI() {
     $$('#tools button').forEach((b) => b.onclick = () => setTool(b.dataset.tool));
     $('#brush-slot').appendChild(brushEl = UI.slider(C.brush, () => state.brush, (v) => { state.brush = v; updateCursor(); }));
-    $('#speed-slot').appendChild(UI.slider(C.speed, () => state.speed, (v) => state.speed = v));
+    $('#speed-slot').appendChild(speedEl = UI.slider(C.speed, () => state.speed, (v) => state.speed = v));
 
     const addParams = (defs, slot, after) => {
       for (const d of defs) {
@@ -111,7 +121,8 @@
     $$('#mode button').forEach((b) => b.onclick = () => setMode(b.dataset.mode));
     $$('#presets button').forEach((b) => b.onclick = () => { Object.assign(sim.p, PRESETS[b.dataset.preset]); syncParams(); });
     $$('#scale button').forEach((b) => b.onclick = () => { state.scale = +b.dataset.scale; markScale(); init(true); });
-    $('#field').onchange = (e) => { renderer.showField = e.target.checked; e.target.blur(); };
+    $('#field').onchange = (e) => { renderer.showField = e.target.checked; e.target.blur(); markArticle(); };
+    $$('.theme-toggle').forEach((b) => b.onclick = () => { b.blur(); setTheme(Themes.next(state.theme)); });
     $('#play').onclick = togglePlay;
     $('#m-play').onclick = togglePlay;
     $('#panel-toggle').onclick = () => {
@@ -122,12 +133,13 @@
     };
     $('#step').onclick = singleStep;
     $('#clear-slime').onclick = () => sim.clearSlime();
-    $('#clear-all').onclick = () => sim.clearAll();
+    $('#clear-all').onclick = () => { sim.clearAll(); markArticle(); };
 
     // panel buttons must not keep keyboard focus, or Space would also "click" them
     $$('#panel button').forEach((b) => b.addEventListener('click', () => b.blur()));
 
     uiReady = true;
+    syncThemeToggle();
     setTool(state.tool); setMode('body'); markScale(); syncPlay(); setModel(state.model);
     if (state.model === 'tubes') sim.tubes.resetLattice();
   }
@@ -146,6 +158,7 @@
     const t = TOOLS.find((t) => t.id === id);
     const special = C.modelHints[state.model] && C.modelHints[state.model][id];
     $('#hint').textContent = t.label + ' · ' + (special || t.hint);
+    $('#tool-hint').textContent = t.label + ': ' + (special || t.hint) + '.';
     updateCursor();
   }
   function setModel(m) {
@@ -160,10 +173,53 @@
     $('#tube-reset').textContent = m === 'tubes' ? C.text.tubeLattice : C.text.tubeClear;
     $$('#tube-params .param').forEach((el) => { el.hidden = el.dataset.only === 'coupled' && !sim.coupled; });
     setTool(state.tool);
+    markArticle();
   }
   function setMode(m) {
     renderer.mode = m;
     $$('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    markArticle();
+  }
+
+  // ---- themes -------------------------------------------------------------
+  async function setTheme(id) {
+    theme = await Themes.activate(id);
+    state.theme = document.documentElement.dataset.theme;
+    renderer.views = theme.views;
+    renderer.readColors(); readToolColors();
+    UI.setNumberStyle(theme);
+    syncParams(); brushEl.sync(); speedEl.sync();
+    syncThemeToggle();
+    writeHash();
+    fit(); updateCursor();
+    markArticle();
+  }
+  // the toggle names the theme it switches to
+  function syncThemeToggle() {
+    const label = THEMES[Themes.next(state.theme)].label;
+    $$('.theme-toggle .label').forEach((l) => { l.textContent = label; });
+  }
+
+  // ---- article ------------------------------------------------------------
+  // re-rendered at most once per frame, and only while the article theme is shown
+  let articleDirty = true;
+  function markArticle() { articleDirty = true; }
+  function presentCells() {
+    const p = { wall: false, food: false, poison: false, repel: false }, ty = sim.type;
+    for (let i = 0; i < ty.length; i++) {
+      const v = ty[i];
+      if (v === 1) p.wall = true; else if (v === 2) p.food = true; else if (v === 3) p.poison = true; else if (v === 4) p.repel = true;
+    }
+    return p;
+  }
+  function renderArticle() {
+    const sc = SCENARIOS.find((x) => x.id === state.scenario);
+    Article.render({
+      C, sc, model: state.model, view: renderer.mode, field: renderer.showField, seed: state.seed,
+      W: sim.W, H: sim.H, present: presentCells(), secPerStep: sim.secPerStep, dishMM: sim.p.dishMM,
+      hash: location.hash,
+      visible: { tubes: state.model !== 'agents', bio: state.model === 'plasmodium', agents: state.model !== 'tubes' },
+    });
   }
   function togglePlay() { state.running = !state.running; syncPlay(); }
   function singleStep() { state.running = false; syncPlay(); sim.step(); }
@@ -204,7 +260,7 @@
     paintLine(state.last, p, state.paintTool);
     state.last = p;
   });
-  const stop = (e) => { state.painting = false; updateCursor(e); };
+  const stop = (e) => { if (state.painting) markArticle(); state.painting = false; updateCursor(e); };
   canvas.addEventListener('pointerup', stop);
   canvas.addEventListener('pointercancel', stop);
   canvas.addEventListener('pointerenter', (e) => { cursor.hidden = e.pointerType === 'touch'; updateCursor(e); });
@@ -218,7 +274,8 @@
     else if (k === 'm' || k === 'M') setMode(MODES[(MODES.indexOf(renderer.mode) + 1) % MODES.length]);
     else if (k === 'n' || k === 'N') loadScenario(state.scenario, newSeed());
     else if (k === 't' || k === 'T') { const ms = C.models.map((x) => x.id); setModel(ms[(ms.indexOf(state.model) + 1) % ms.length]); }
-    else if (k === 'f' || k === 'F') { const c = $('#field'); c.checked = !c.checked; renderer.showField = c.checked; }
+    else if (k === 'f' || k === 'F') { const c = $('#field'); c.checked = !c.checked; renderer.showField = c.checked; markArticle(); }
+    else if (k === 'p' || k === 'P') setTheme(Themes.next(state.theme));
     else if (k === '.') singleStep();
     else if (k === '[') { state.brush = Math.max(1, state.brush - 1); brushEl.sync(); updateCursor(); }
     else if (k === ']') { state.brush = Math.min(40, state.brush + 1); brushEl.sync(); updateCursor(); }
@@ -262,6 +319,7 @@
       if (n) simMs = simMs * 0.9 + (performance.now() - t0) / n * 0.1;
     }
     renderer.draw();
+    if (articleDirty && theme.article) { articleDirty = false; renderArticle(); }
     frames++;
     if (now - lastT > 500) { fps = Math.round(frames * 1000 / (now - lastT)); frames = 0; lastT = now; }
     if (now - statusT > 250) {
@@ -273,6 +331,12 @@
       const ag = sim.model === 'tubes' ? '' : ` · ${bio ? L.body : L.agents} <b>${sim.n}</b>`;
       const t = bio ? `<b>${clock(sim.seconds)}</b><span class="opt"> · ${L.steps} <b>${pad(sim.t, 6)}</b></span>` : `${L.steps} <b>${pad(sim.t, 6)}</b>`;
       if (bio) updateScaleBar();
+      if (theme.article) {
+        $('#dataline').innerHTML = Article.dataline({
+          C, model: sim.model, seconds: sim.seconds, t: sim.t, n: sim.n, running: state.running,
+          sources: sim.tubes && sim.model !== 'agents' && sim.tubes.terminals.length ? `${sim.tubes.active}/${sim.tubes.terminals.length}` : '',
+        });
+      }
       status.innerHTML = `${t}${ag}${tb}<span class="opt"> · ${L.fps} <b>${fps}</b> · ${L.step} <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b></span>${state.running ? '' : ` · <b>${L.paused}</b>`}`;
     }
     requestAnimationFrame(frame);
@@ -286,6 +350,7 @@
     throw err;
   }
   renderer.views = theme.views;
+  UI.setNumberStyle(theme);
   readToolColors();
   window.app = { get sim() { return sim; }, get renderer() { return renderer; }, init };
   scenarioFromHash();

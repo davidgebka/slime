@@ -30,6 +30,15 @@ mit demselben Seed neu und behält die eigenen Einstellungen.
 - **Glanz** – beleuchtete, nasse Oberfläche: Höhenfeld aus dem Körper, Normalen, Glanzlicht,
   Fresnel-Reflexion, Transluzenz, langsam treibende Körnung und Pulsieren
 
+## Darstellungen
+- **Labor** – dunkle Terminal-Optik, Bedienfeld rechts
+- **Artikel** – gesetzt wie ein Forschungsartikel in einer Fachzeitschrift: Titel, Zusammenfassung,
+  Abbildung mit Legende („Abb. 1 |“), Methoden mit Parametertabellen, nummerierte Zitate,
+  Literaturverzeichnis und Anmerkungen. Die Texte stehen in `content.js`, Quellen in SCIENCE.md.
+
+Umschalten mit `P` oder dem Knopf oben. Die Wahl wird gespeichert und steht in der Adresse
+(`index.html#tokyo-1234~paper`).
+
 ## Bedienung
 | Taste | Funktion |
 |---|---|
@@ -43,6 +52,7 @@ mit demselben Seed neu und behält die eigenen Einstellungen.
 | `F` | Duftfeld ein/aus |
 | `C` | Pilz entfernen |
 | `N` | Szenario neu würfeln |
+| `P` | Darstellung wechseln (Labor ↔ Artikel) |
 
 ## Tests
 `node test/run.js` – Verhaltenstests für Agenten, Röhrennetz und Szenarien (ohne Abhängigkeiten).
@@ -54,7 +64,9 @@ mit demselben Seed neu und behält die eigenen Einstellungen.
 - `render.js` – WebGL2-Darstellung (Shader für alle drei Ansichten)
 - `content.js` – alle Texte und Bedienelemente (Beschriftung, Symbol, Einheit getrennt)
 - `ui.js` – baut das Bedienfeld aus `content.js` als neutrales Markup
+- `article.js` – Artikel-Darstellung: Titel, Zusammenfassung, Legende, Zitate, Literatur, Anmerkungen
 - `themes.js` – Liste der Darstellungen: Stylesheet und welcher Shader zu welcher Ansicht gehört
 - `main.js` – Zustand, Eingabe, Hauptschleife
 - `base.css` – Regeln, die jede Darstellung braucht
 - `themes/lab.css` – Darstellung „Labor“: Farben (CSS-Variablen), Schrift, Layout, Symbole
+- `themes/paper.css` – Darstellung „Artikel“

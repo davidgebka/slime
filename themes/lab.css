@@ -30,6 +30,11 @@ html, body {
 
 body { display: flex; }
 
+/* article elements belong to the paper theme; the figure wrappers drop out of the layout */
+.article-only { display: none !important; }
+.param .tsym { display: none; }
+#fig-main, #plate { display: contents; }
+
 #stage {
   position: relative;
   overflow: hidden;
@@ -74,6 +79,9 @@ body { display: flex; }
   scrollbar-width: thin;
   scrollbar-color: var(--line-hi) transparent;
 }
+
+#panel header { position: relative; }
+.theme-toggle { position: absolute; right: 0; top: 0; padding: 3px 6px; }
 
 header h1 {
   margin: 0;
@@ -215,6 +223,7 @@ footer kbd { margin: 0; color: var(--text); }
   header { display: flex; align-items: center; gap: 10px; }
   header h1 { font-size: 12px; letter-spacing: 0.24em; flex: 1; }
   header p { display: none; }
+  .theme-toggle { position: static; min-height: 32px; }
   .mbar { display: flex; gap: 6px; }
   .mbar button { min-width: 40px; min-height: 32px; justify-content: center; font-size: 12px; }
   #panel:not(.open) section, #panel:not(.open) footer { display: none; }
