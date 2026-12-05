@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PHYSARUM – Schleimpilz-Simulation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="view"></canvas>
+  <div id="status"></div>
+  <div id="hint"></div>
+</main>
+
+<aside id="panel">
+  <header>
+    <h1>PHYSARUM<span class="blink">_</span></h1>
+    <p class="dim">schleimpilz-simulation · v0.1</p>
+  </header>
+
+  <section>
+    <h2>Werkzeug</h2>
+    <div id="tools" class="grid2"></div>
+    <div id="brush-slot"></div>
+  </section>
+
+  <section>
+    <h2>Ansicht</h2>
+    <div class="seg" id="mode">
+      <button data-mode="pixel">Pixel</button>
+      <button data-mode="body">Körper</button>
+    </div>
+    <label class="check"><input type="checkbox" id="field" checked> Duftfeld zeigen <kbd>F</kbd></label>
+  </section>
+
+  <section>
+    <h2>Simulation</h2>
+    <div class="grid2">
+      <button id="play">❚❚ Pause</button>
+      <button id="step">Schritt <kbd>.</kbd></button>
+      <button id="clear-slime">Pilz weg</button>
+      <button id="clear-all">Alles leer</button>
+    </div>
+    <div id="speed-slot"></div>
+  </section>
+
+  <section>
+    <h2>Verhalten</h2>
+    <div class="seg" id="presets">
+      <button data-preset="net">Netz</button>
+      <button data-preset="branch">Verästelt</button>
+      <button data-preset="compact">Kompakt</button>
+    </div>
+    <div id="params"></div>
+  </section>
+
+  <section>
+    <h2>Raster</h2>
+    <div class="seg" id="scale">
+      <button data-scale="1">1px</button>
+      <button data-scale="2">2px</button>
+      <button data-scale="3">3px</button>
+      <button data-scale="4">4px</button>
+    </div>
+    <p class="dim small">pixel pro zelle · ändern setzt das feld neu auf</p>
+  </section>
+
+  <footer class="dim small">
+    <kbd>1</kbd>–<kbd>6</kbd> werkzeug · <kbd>leer</kbd> pause · <kbd>M</kbd> modus ·
+    <kbd>[</kbd> <kbd>]</kbd> pinsel · rechtsklick radiert
+  </footer>
+</aside>
+
+<script src="sim.js"></script>
+<script src="render.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
