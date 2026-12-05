@@ -16,7 +16,8 @@ void main() {
   // R slime density · G food(+)/poison(−) encoded 0.5±0.5 · B wall · A repellent
   const FS_SOURCE = `#version 300 es
 precision highp float;
-uniform sampler2D uOcc, uTrail, uType, uFood;
+uniform sampler2D uOcc, uTrail, uType, uFood, uTube;
+uniform float uAgentVis, uTubeVis;
 out vec4 o;
 void main() {
   ivec2 c = ivec2(gl_FragCoord.xy);
@@ -25,7 +26,8 @@ void main() {
   vec2 m = vec2(texelFetch(uType, c, 0).r, texelFetch(uFood, c, 0).r);
   int t = int(m.r * 255.0 + 0.5);
   float fp = t == 2 ? 0.5 + 0.5 * m.g : (t == 3 ? -1.0 : 0.0);
-  o = vec4(occ * 0.7 + min(1.0, tr * 0.03), 0.5 + 0.5 * fp, t == 1 ? 1.0 : 0.0, t == 4 ? 1.0 : 0.0);
+  float slime = (occ * 0.7 + min(1.0, tr * 0.03)) * uAgentVis + texelFetch(uTube, c, 0).r * uTubeVis;
+  o = vec4(slime, 0.5 + 0.5 * fp, t == 1 ? 1.0 : 0.0, t == 4 ? 1.0 : 0.0);
 }`;
 
   // 9-tap gaussian, sigma = 2 cells
@@ -49,10 +51,10 @@ void main() {
 precision highp float;
 in vec2 vUv;
 out vec4 o;
-uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur;
+uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube;
 uniform vec2 uSim;
 uniform int uMode;
-uniform float uField, uFieldRef, uTime;
+uniform float uField, uFieldRef, uTime, uAgentVis, uTubeVis;
 uniform vec3 cSlime, cFood, cPoison, cRepel, cWall, cWallEdge;
 
 const int T_WALL = 1, T_FOOD = 2, T_POISON = 3, T_REPEL = 4;
@@ -98,7 +100,8 @@ vec3 pixelMode(vec2 uv) {
   if (t != 0) return staticCell(c, m, t);
   vec3 col = halo((vec2(c) + 0.5) / uSim);
   float occ = texelFetch(uOcc, c, 0).r;
-  float a = occ > 0.0 ? 1.0 : (1.0 - exp(-texelFetch(uTrail, c, 0).r * 0.04)) * 0.55;
+  float a = (occ > 0.0 ? 1.0 : (1.0 - exp(-texelFetch(uTrail, c, 0).r * 0.04)) * 0.55) * uAgentVis;
+  a = max(a, min(1.0, texelFetch(uTube, c, 0).r * uTubeVis));
   return mix(col, cSlime, a);
 }
 
@@ -236,7 +239,7 @@ vec3 glossMode(vec2 uv) {
     vec3 n = normalize(vec3(-g * 3.2, 1.0));
 
     float thick = clamp((B.r - TH) / 0.6, 0.0, 1.0);
-    float vein = 1.0 - exp(-bilin(uTrail, uv) * 0.02);
+    float vein = max((1.0 - exp(-bilin(uTrail, uv) * 0.02)) * uAgentVis, bilin(uTube, uv) * min(1.0, uTubeVis));
     // granular cytoplasm drifting slowly
     float grain = vnoise(uv * uSim * 0.45 + vec2(uTime * 0.25, -uTime * 0.15)) * 0.65
                 + vnoise(uv * uSim * 1.4 - vec2(uTime * 0.4, uTime * 0.25)) * 0.35;
@@ -353,6 +356,7 @@ void main() {
         chem: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
         type: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
         food: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
+        tube: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
         a: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
         b: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR),
       };
@@ -397,6 +401,13 @@ void main() {
       gl.uniform1i(prog.u[name], unit);
     }
 
+    // which layers make up "slime": agents and/or the tube network
+    visibility(P) {
+      const m = this.sim.model;
+      this.gl.uniform1f(P.u.uAgentVis, m === 'tubes' ? 0 : 1);
+      this.gl.uniform1f(P.u.uTubeVis, m === 'tubes' ? 1.1 : m === 'combined' ? 0.7 : 0);
+    }
+
     draw() {
       if (this.lost) return;
       const gl = this.gl, s = this.sim, W = s.W, H = s.H, T = this.tex;
@@ -410,15 +421,18 @@ void main() {
         this.upload(T.chem, gl.RED, gl.FLOAT, s.chem);
         this.upload(T.type, gl.RED, gl.UNSIGNED_BYTE, s.type);
         this.upload(T.food, gl.RED, gl.FLOAT, s.food);
+        this.upload(T.tube, gl.RED, gl.FLOAT, s.tube);
         this.uploaded = s.version;
       }
 
       // the blurred layers only change with the simulation
-      if (mode !== 0 && (this.blurred !== s.version || (mode === 2 && !this.blurMips))) {
-        this.blurred = s.version; this.blurMips = mode === 2;
+      const key = s.version + s.model;
+      if (mode !== 0 && (this.blurred !== key || (mode === 2 && !this.blurMips))) {
+        this.blurred = key; this.blurMips = mode === 2;
         let P = this.pSource;
         gl.useProgram(P.p);
         this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
+        this.bind(P, 'uTube', 6, T.tube); this.visibility(P);
         this.pass(P, this.fbA, W, H);
         P = this.pBlur;
         gl.useProgram(P.p);
@@ -432,7 +446,8 @@ void main() {
       const P = this.pComp;
       gl.useProgram(P.p);
       this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
-      this.bind(P, 'uChem', 3, T.chem); this.bind(P, 'uBlur', 4, T.a);
+      this.bind(P, 'uChem', 3, T.chem); this.bind(P, 'uBlur', 4, T.a); this.bind(P, 'uTube', 6, T.tube);
+      this.visibility(P);
       gl.uniform2f(P.u.uSim, W, H);
       gl.uniform1i(P.u.uMode, mode);
       gl.uniform1f(P.u.uField, this.showField ? 1 : 0);

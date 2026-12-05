@@ -6,6 +6,9 @@
   const T_EMPTY = 0, T_WALL = 1, T_FOOD = 2, T_POISON = 3, T_REPEL = 4;
   const BLOCKED = -1e9; // sensor value for walls / outside
   const TAU = Math.PI * 2;
+  const TubesCls = typeof module !== 'undefined' && module.exports
+    ? require('./tubes.js').Tubes
+    : global.PhysarumTubes && global.PhysarumTubes.Tubes;
   const NB_DX = [1, 1, 0, -1, -1, -1, 0, 1], NB_DY = [0, 1, 1, 1, 0, -1, -1, -1];
 
   const DEFAULTS = {
@@ -29,6 +32,17 @@
     shrink: 0.3,       // death probability when crowded
     hunger: 0.002,     // death probability far from food
     maxAgents: 60000,
+    // tube network (see TUBES.md)
+    mu: 1.3,           // selection: competition between tubes
+    gamma: 1.0,        // decay of unused tubes
+    flow: 1.0,         // protoplasm flow strength I0 (scaled with grid size)
+    tdt: 0.1,          // adaptation time step
+    tubeW: 20,         // coupling: weight of tubes in what agents sense
+    tubeFeed: 1.0,     // coupling: tubes supply nutrients
+    dBase: 0.1,        // conductivity of the plain plasma sheet (combined)
+    iters: 30,         // max PCG iterations per solve (warm-started, stops early)
+    lightDecay: 3.0,   // extra tube decay under repellent ('light', as in Tero 2010)
+    tubeEvery: 2,      // combined: update tubes every n steps
   };
 
   class Sim {
@@ -46,10 +60,24 @@
       this.sat = new Int32Array((W + 1) * (H + 1));
       this.sources = new Int32Array(0);
       this.sourcesDirty = true;
-      this.version = 0; // bumped on every change (renderer skips uploads otherwise)
+      this.version = 0;     // bumped on every change (renderer skips uploads otherwise)
+      this.mapVersion = 0;  // type/food layout changed
+      this.wallVersion = 0; // walls changed
+      this.model = 'agents'; // 'agents' | 'tubes' | 'combined'
+      this.tube = new Float32Array(N); // tube thickness on the fine grid (rendering + coupling)
       this.p = Object.assign({}, DEFAULTS, { maxAgents: Math.round(N * 0.12) });
       this.cap = 0; this.n = 0; this.t = 0;
       this.ensureCap(Math.max(this.p.maxAgents, 1024));
+      this.tubes = TubesCls ? new TubesCls(this) : null;
+    }
+
+    setModel(m) {
+      if (m === this.model) return;
+      this.model = m;
+      if (!this.tubes) return;
+      if (m === 'tubes') this.tubes.resetLattice();   // Tero: start from a full lattice
+      else this.tubes.clear();                        // combined grows tubes from the sheet
+      this.version++;
     }
 
     ensureCap(c) {
@@ -115,6 +143,12 @@
 
     paint(tool, cx, cy, r) {
       r = Math.max(0.75, r);
+      const tubes = this.model !== 'agents' ? this.tubes : null;
+      if (tool === 'seed' && this.model === 'tubes') {
+        tubes.paintDisc(cx, cy, r, 1);   // refill the lattice
+        this.version++;
+        return;
+      }
       if (tool === 'seed') {
         this.forDisc(cx, cy, r, (x, y) => {
           if (Math.random() < 0.5) this.addAgent(x + Math.random(), y + Math.random());
@@ -131,7 +165,9 @@
         if ((t === T_WALL || t === T_EMPTY) && this.occ[ci]) (kill || (kill = new Set())).add(ci);
       });
       if (kill) this.removeAgentsWhere((ci) => kill.has(ci));
-      this.sourcesDirty = true; this.version++;
+      this.sourcesDirty = true; this.version++; this.mapVersion++;
+      if (t === T_WALL || t === T_EMPTY) this.wallVersion++;
+      if (tubes && t === T_EMPTY) tubes.paintDisc(cx, cy, r, 0);   // cut tubes
     }
 
     clearSlime() { this.n = 0; this.occ.fill(0); this.trail.fill(0); this.version++; }
@@ -139,7 +175,8 @@
     clearAll() {
       this.clearSlime();
       this.type.fill(0); this.food.fill(0); this.chem.fill(0); this.open.fill(1);
-      this.t = 0; this.sourcesDirty = true; this.version++;
+      this.t = 0; this.sourcesDirty = true; this.version++; this.mapVersion++; this.wallVersion++;
+      if (this.tubes) this.tubes.clear();
     }
 
     // ---- fields -----------------------------------------------------------
@@ -169,9 +206,9 @@
     // absorbing (mask = 0 / outside = 0), so nothing leaks through walls and the
     // border does not hoard trail (which made the slime crawl along it).
     // Branch-free inner loops.
-    // If `out` is given, it also writes out = f + cw*add, with walls set to BLOCKED
-    // (fuses building the sensed field into the last pass).
-    diffuse(f, mix, keep, out, add, cw) {
+    // If `out` is given, it also writes out = f + cw*add + tw*add2, with walls set
+    // to BLOCKED (fuses building the sensed field into the last pass).
+    diffuse(f, mix, keep, out, add, cw, add2, tw) {
       const W = this.W, H = this.H, m = this.open, t = this.tmp, third = 1 / 3;
       for (let y = 0; y < H; y++) {
         const r = y * W, e = r + W - 1;
@@ -190,12 +227,12 @@
           const mi = m[i];
           const v = (f[i] * b + (t[i - W] + t[i] + t[i + W]) * a) * keep * mi;
           f[i] = v;
-          out[i] = v + cw * add[i] + (mi - 1) * -BLOCKED;
+          out[i] = v + cw * add[i] + tw * add2[i] + (mi - 1) * -BLOCKED;
         }
         for (let x = 0; x < W; x++) {
-          out[x] = f[x] + cw * add[x] + (m[x] - 1) * -BLOCKED;
+          out[x] = f[x] + cw * add[x] + tw * add2[x] + (m[x] - 1) * -BLOCKED;
           const j = last + x;
-          out[j] = f[j] + cw * add[j] + (m[j] - 1) * -BLOCKED;
+          out[j] = f[j] + cw * add[j] + tw * add2[j] + (m[j] - 1) * -BLOCKED;
         }
       } else {
         for (let i = W, e = last; i < e; i++)
@@ -250,7 +287,7 @@
         if (t === T_POISON) { this.removeAgent(i); continue; }
         if (t === T_FOOD) {
           const v = food[ni] - p.eat;
-          if (v <= 0) { food[ni] = 0; type[ni] = T_EMPTY; this.sourcesDirty = true; }
+          if (v <= 0) { food[ni] = 0; type[ni] = T_EMPTY; this.sourcesDirty = true; this.mapVersion++; }
           else food[ni] = v;
         }
       }
@@ -278,12 +315,15 @@
 
     growShrink() {
       const p = this.p, W = this.W, H = this.H, chem = this.chem, occ = this.occ, type = this.type;
+      const tube = this.tube, feed = this.model === 'combined' ? p.tubeFeed : 0;
       this.buildSat();
       const invFoodRef = 1 / (p.foodEmit * 4);
       for (let i = this.n - 1; i >= 0; i--) {
         const x = this.ax[i] | 0, y = this.ay[i] | 0;
         const cv = chem[y * W + x];
-        const fed = cv <= 0 ? 0 : Math.min(1, cv * invFoodRef);
+        let fed = cv <= 0 ? 0 : Math.min(1, cv * invFoodRef);
+        const tf = tube[y * W + x] * feed;   // tubes carry nutrients from the food sources
+        if (tf > fed) fed = tf > 1 ? 1 : tf;
 
         if (this.count(x, y, 2) - 1 > p.crowd && Math.random() < p.shrink) { this.removeAgent(i); continue; }
         if (p.hunger > 0 && Math.random() < p.hunger * (1 - fed)) { this.removeAgent(i); continue; }
@@ -311,17 +351,23 @@
     }
 
     step() {
-      const p = this.p;
+      const p = this.p, tubesOnly = this.model === 'tubes' && this.tubes;
       // The chemical field changes slowly: update it every other step. Emitting and
       // decaying at the same half rate keeps its spatial range and strength unchanged.
       if ((this.t & 1) === 0) {
         this.emit();
         this.diffuse(this.chem, 1, 1 - p.chemDecay);
       }
-      this.diffuse(this.trail, p.trailDiff, 1 - p.trailDecay, this.scent, this.chem, p.chemW);
-      this.moveAgents();
-      if (this.t % 4 === 0) this.growShrink();
-      if (this.t % 256 === 0) this.renormalize();
+      if (tubesOnly) {
+        this.tubes.update();
+      } else {
+        const tw = this.model === 'combined' ? p.tubeW : 0;
+        this.diffuse(this.trail, p.trailDiff, 1 - p.trailDecay, this.scent, this.chem, p.chemW, this.tube, tw);
+        this.moveAgents();
+        if (this.t % 4 === 0) this.growShrink();
+        if (this.t % 256 === 0) this.renormalize();
+        if (this.model === 'combined' && this.tubes && this.t % p.tubeEvery === 0) this.tubes.update();
+      }
       this.t++;
       this.version++;
     }

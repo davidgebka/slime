@@ -32,6 +32,26 @@
     { k: 'maxAgents', label: 'Max. Agenten', min: 1000, max: 200000, step: 1000 },
   ];
 
+  const TUBE_PARAMS = [
+    { k: 'mu', label: 'Selektion μ', min: 1, max: 2.5, step: 0.05 },
+    { k: 'gamma', label: 'Abbau γ', min: 0.2, max: 3, step: 0.05 },
+    { k: 'flow', label: 'Fluss I₀', min: 0.2, max: 5, step: 0.1 },
+    { k: 'tdt', label: 'Röhren-Tempo', min: 0.02, max: 0.5, step: 0.01 },
+    { k: 'tubeW', label: 'Kopplung Lenkung', min: 0, max: 60, step: 1, only: 'combined' },
+    { k: 'tubeFeed', label: 'Kopplung Versorgung', min: 0, max: 2, step: 0.05, only: 'combined' },
+    { k: 'dBase', label: 'Plasmaschicht', min: 0.01, max: 0.5, step: 0.01, only: 'combined' },
+    { k: 'iters', label: 'Löser-Iterationen', min: 5, max: 60, step: 1 },
+  ];
+
+  const MODEL_NOTES = {
+    agents: 'jones · agenten folgen ihrer spur, wachsen und sterben',
+    tubes: 'tero · röhrennetz passt sich dem fluss zwischen den futterquellen an',
+    combined: 'agenten erkunden · röhren optimieren den transport und lenken zurück',
+  };
+  const MODEL_HINTS = {
+    tubes: { seed: 'röhrengitter auffüllen', erase: 'röhren durchtrennen · entfernt alles' },
+  };
+
   const PRESETS = {
     net:     { sa: 22.5, ra: 45,   so: 9 },
     branch:  { sa: 20,   ra: 70,   so: 7 },
@@ -43,7 +63,7 @@
   const STEP_BUDGET_MS = 14; // never spend more than this on simulation per frame
 
   const state = {
-    tool: 'food', brush: 5, scale: 2, running: true, speed: 1,
+    tool: 'food', brush: 5, scale: 2, running: true, speed: 1, model: 'agents',
     painting: false, paintTool: null, last: null,
   };
 
@@ -64,6 +84,7 @@
     renderer.setSim(sim);
     fit();
     demoScene();
+    sim.setModel(state.model);
     syncParams();
   }
 
@@ -124,6 +145,16 @@
       const el = slider(d, () => sim.p[d.k], (v) => { sim.p[d.k] = v; if (d.k === 'maxAgents') sim.ensureCap(v); markPreset(); }, fmt);
       paramEls.push(el); params.appendChild(el);
     }
+    for (const d of TUBE_PARAMS) {
+      const el = slider(d, () => sim.p[d.k], (v) => { sim.p[d.k] = v; }, (v) => String(+v.toFixed(3)));
+      el.dataset.only = d.only || '';
+      paramEls.push(el); $('#tube-params').appendChild(el);
+    }
+    $$('#model button').forEach((b) => b.onclick = () => setModel(b.dataset.model));
+    $('#tube-reset').onclick = () => {
+      if (sim.model === 'tubes') sim.tubes.resetLattice(); else sim.tubes.clear();
+      sim.version++;
+    };
 
     $$('#mode button').forEach((b) => b.onclick = () => setMode(b.dataset.mode));
     $$('#presets button').forEach((b) => b.onclick = () => { Object.assign(sim.p, PRESETS[b.dataset.preset]); syncParams(); });
@@ -137,7 +168,7 @@
     // panel buttons must not keep keyboard focus, or Space would also "click" them
     $$('#panel button').forEach((b) => b.addEventListener('click', () => b.blur()));
 
-    setTool(state.tool); setMode('body'); markScale(); syncPlay();
+    setTool(state.tool); setMode('body'); markScale(); syncPlay(); setModel(state.model);
   }
 
   function syncParams() { paramEls.forEach((e) => e.sync()); markPreset(); }
@@ -152,8 +183,20 @@
     state.tool = id;
     $$('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === id));
     const t = TOOLS.find((t) => t.id === id);
-    $('#hint').textContent = t.label + ' · ' + t.hint;
+    const special = MODEL_HINTS[state.model] && MODEL_HINTS[state.model][id];
+    $('#hint').textContent = t.label + ' · ' + (special || t.hint);
     updateCursor();
+  }
+  function setModel(m) {
+    state.model = m;
+    sim.setModel(m);
+    $$('#model button').forEach((b) => b.classList.toggle('on', b.dataset.model === m));
+    $('#model-note').textContent = MODEL_NOTES[m];
+    $('#tube-section').hidden = m === 'agents';
+    $('#agent-section').hidden = m === 'tubes';
+    $('#tube-reset').textContent = m === 'tubes' ? 'Röhrengitter neu' : 'Röhren entfernen';
+    $$('#tube-params .param').forEach((el) => { el.hidden = !!el.dataset.only && el.dataset.only !== m; });
+    setTool(state.tool);
   }
   function setMode(m) {
     renderer.mode = m;
@@ -210,6 +253,7 @@
     if (k >= '1' && k <= '6') setTool(TOOLS[+k - 1].id);
     else if (k === ' ') { e.preventDefault(); togglePlay(); }
     else if (k === 'm' || k === 'M') setMode(MODES[(MODES.indexOf(renderer.mode) + 1) % MODES.length]);
+    else if (k === 't' || k === 'T') { const ms = ['agents', 'tubes', 'combined']; setModel(ms[(ms.indexOf(state.model) + 1) % 3]); }
     else if (k === 'f' || k === 'F') { const c = $('#field'); c.checked = !c.checked; renderer.showField = c.checked; }
     else if (k === '.') singleStep();
     else if (k === '[') { state.brush = Math.max(1, state.brush - 1); brushEl.sync(); updateCursor(); }
@@ -244,7 +288,10 @@
     if (now - lastT > 500) { fps = Math.round(frames * 1000 / (now - lastT)); frames = 0; lastT = now; }
     if (now - statusT > 250) {
       statusT = now;
-      status.innerHTML = `T <b>${pad(sim.t, 6)}</b> · Agenten <b>${sim.n}</b> · FPS <b>${fps}</b> · Schritt <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b>${state.running ? '' : ' · <b>pausiert</b>'}`;
+      const tb = sim.tubes && sim.model !== 'agents'
+        ? ` · Röhren <b>${sim.tubes.solveMs.toFixed(1)}ms</b> · Quellen <b>${sim.tubes.active}/${sim.tubes.terminals.length}</b>` : '';
+      const ag = sim.model === 'tubes' ? '' : ` · Agenten <b>${sim.n}</b>`;
+      status.innerHTML = `T <b>${pad(sim.t, 6)}</b>${ag}${tb} · FPS <b>${fps}</b> · Schritt <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b>${state.running ? '' : ' · <b>pausiert</b>'}`;
     }
     requestAnimationFrame(frame);
   }

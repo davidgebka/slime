@@ -21,6 +21,16 @@
   </header>
 
   <section>
+    <h2>Modell</h2>
+    <div class="seg" id="model">
+      <button data-model="agents">Agenten</button>
+      <button data-model="tubes">Röhren</button>
+      <button data-model="combined">Kombi</button>
+    </div>
+    <p class="dim small" id="model-note"></p>
+  </section>
+
+  <section>
     <h2>Werkzeug</h2>
     <div id="tools" class="grid2"></div>
     <div id="brush-slot"></div>
@@ -47,7 +57,13 @@
     <div id="speed-slot"></div>
   </section>
 
-  <section>
+  <section id="tube-section">
+    <h2>Röhren</h2>
+    <button id="tube-reset" class="wide">Röhren neu</button>
+    <div id="tube-params"></div>
+  </section>
+
+  <section id="agent-section">
     <h2>Verhalten</h2>
     <div class="seg" id="presets">
       <button data-preset="net">Netz</button>
@@ -69,11 +85,12 @@
   </section>
 
   <footer class="dim small">
-    <kbd>1</kbd>–<kbd>6</kbd> werkzeug · <kbd>leer</kbd> pause · <kbd>M</kbd> ansicht ·
+    <kbd>1</kbd>–<kbd>6</kbd> werkzeug · <kbd>leer</kbd> pause · <kbd>M</kbd> ansicht · <kbd>T</kbd> modell ·
     <kbd>[</kbd> <kbd>]</kbd> pinsel · rechtsklick radiert
   </footer>
 </aside>
 
+<script src="tubes.js"></script>
 <script src="sim.js"></script>
 <script src="render.js"></script>
 <script src="main.js"></script>
