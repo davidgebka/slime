@@ -12,7 +12,7 @@ for(const seed of [1,2,3]){
   let r=seed*7; const rnd=()=>{r=(r*16807)%2147483647;return r/2147483647;};
   const W=389,H=287,s=new Sim(W,H); applyScenario(s,SCENARIOS.find(x=>x.id==='dish'),seed); s.setModel('plasmodium'); Object.assign(s.p,over);
   s.clearSlime(); s.forDisc(W/2,H/2,20,(x,y)=>{ if(rnd()<0.6) s.addAgent(x+rnd(),y+rnd(),rnd()*6.28); });
-  const N=+(process.env.N||10000); for(let k=0;k<N;k++) s.step();
+  const N=+(process.env.N||10000); const tr=[]; for(let k=1;k<=N;k++){ s.step(); if(process.env.TRACE && k%+process.env.TRACE===0){ let f=0; for(let j=s.tubes.O;j<s.tubes.O+s.tubes.G;j++) f+=s.tubes.nodeFed[j]; tr.push(k+':'+comps(s)+'/'+f); } } if(tr.length) console.log('  seed',seed,tr.join(' '));
   let tc=0; for(let i=0;i<s.tube.length;i++) if(s.tube[i]>0.2) tc++;
   res.push(`n=${s.n} comp=${comps(s)} tubes=${tc} act=${s.tubes.active}`);
 }

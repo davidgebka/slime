@@ -3,6 +3,7 @@ const {Sim}=require(__dirname + '/../sim.js');
 const {SCENARIOS,applyScenario}=require(__dirname + '/../scenarios.js');
 const id=process.argv[2], W=+(process.env.GW||389), H=+(process.env.GH||287), N=+(process.env.N||4000), E=+(process.env.E||2000);
 const s=new Sim(W,H); applyScenario(s,SCENARIOS.find(x=>x.id===id),+(process.env.SEED||1));
+if(process.env.BIG){ s.setModel('plasmodium'); s.clearSlime(); let r=7; const rnd=()=>{r=(r*16807)%2147483647;return r/2147483647;}; s.forDisc(W/2,H/2,+process.env.BIG,(x,y)=>{ if(rnd()<0.6) s.addAgent(x+rnd(),y+rnd(),rnd()*6.28); }); }
 for(const kv of process.argv.slice(3)){const [k,v]=kv.split('=');s.p[k]=+v;}
 const sx=4, sy=8;
 for(let k=1;k<=N;k++){ s.step(); if(k%E===0){

@@ -177,6 +177,34 @@ Schritte (etwa 16 h simulierte Zeit):
 Qualitativ wie bei Reid (23/24 gegen 8/24). Bei uns entkommt auf bedecktem Agar keiner; Reid
 beobachtete 120 h lang, wir nur etwa 16 h. Beides ist als Test in `test/run.js` abgesichert.
 
+### 3.2 Stand Phase 2: Pumpen, verzögerte Adern, ein Körper
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Peristaltik | jeder bedeckte Knoten ändert sein Volumen als A·sin(ωt − k·u), Periode *T* = 90 s, Wellenlänge ≈ Körperlänge, Welle vom alten Schleim zur frischen Front; das lineare System wird als cos- und sin-Anteil gelöst, das mittlere Flussquadrat treibt die Aderanpassung | Alim 2013 (1.2) |
+| Futter | Knoten auf Futter kontrahieren stärker (×4): Adern zum Futter entstehen auch mit nur einer Quelle | Alim 2013 |
+| Verzögerung | die Aderdicke folgt der Scherung mit *τ* = 120 s Verzögerung (Tiefpass) | Marbach 2023 (1.4) |
+| Versorgung | nur Adern in einem Netzteil mit Futter tragen Nährstoffe; Pumpen allein bewegt Protoplasma | – |
+| Ein Körper | Bewegen und Abbau dürfen den Körper nicht zerschneiden (digitale Topologie, Yokoi-Zahl); Schleifen ohne versorgende Ader reißen, lose Fadenenden auf altem Schleim werden schnell eingezogen | Tero 2010 (1.11) |
+
+**Petrischale** (Impfstück 7 % der Schalenbreite, 389×287): nach 6000 Schritten (≈ 7 h) ein
+zusammenhängendes Adernetz zwischen 4–6 von 7 Futterquellen (Test in `test/run.js`). Vorher
+zerfiel der Körper in einen Klumpen je Futterquelle.
+
+**U-Falle, neu gemessen** (389×287, 6 Seeds, bis 30 000 Schritte ≈ 34 h):
+
+| Variante | entkommen | Zeit bis zum Futter |
+|---|---|---|
+| sauberer Agar | 6 / 6 | 14 000–29 000 Schritte, etwa 16–33 h |
+| beschichtet | 0 / 6 | – (lebt weiter) |
+
+Weil der Körper jetzt ein Stück bleibt, braucht er länger als in Phase 1 (dort 10–11 h, aber
+durch Teilung in zwei Hälften). Reid et al. beobachteten 120 h. Der Unterschied sauber gegen
+beschichtet bleibt deutlich.
+
+Untersuchte Alternativen (Teilen in große Hälften, Zusammenhalt nur auf Adern oder nur mit
+Futteranschluss) brachten die Falle schneller frei, zerlegten aber das Netz in der Schale.
+
 ## 4. Quellen (Links)
 
 - Reid et al. 2012, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC3491460

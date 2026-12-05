@@ -195,7 +195,10 @@
       disc(sim, cx + Math.cos(a) * rr * (W / H > 1.3 ? 1.5 : 1), cy + Math.sin(a) * rr * (H / W > 1.3 ? 1.5 : 1), fr, T_FOOD);
     }
     commit(sim);
-    sim.forDisc(cx, cy, fr * 2, (x, y) => { if (rng() < 0.5) sim.addAgent(x + rng(), y + rng(), rng() * Math.PI * 2); });
+    // a plasmodium needs a real inoculum (a few mm across) to get going; the agent models
+    // start from a small spot as before
+    const r0 = sim.model === 'plasmodium' ? Math.max(fr * 2, Math.min(W, H) * 0.07) : fr * 2;
+    sim.forDisc(cx, cy, r0, (x, y) => { if (rng() < (sim.model === 'plasmodium' ? 0.6 : 0.5)) sim.addAgent(x + rng(), y + rng(), rng() * Math.PI * 2); });
   }
 
   // ---- U-shaped trap (Reid et al. 2012) ------------------------------------
@@ -222,7 +225,7 @@
   }
 
   const SCENARIOS = [
-    { id: 'dish', name: 'Petrischale', model: 'agents', build: buildDish,
+    { id: 'dish', name: 'Petrischale', model: 'plasmodium', build: buildDish,
       text: 'pilz in der mitte, futter ringsum · beobachte, wie er das futter findet und vernetzt' },
     { id: 'maze', name: 'Labyrinth', model: 'tubes', build: buildMaze, params: { tdt: 0.15 },
       text: 'nakagaki 2000 · der pilz füllt das labyrinth und zieht sich auf den kürzesten weg zwischen den futterquellen zurück' },

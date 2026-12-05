@@ -15,7 +15,7 @@ Biologie und Quellen: [SCIENCE.md](SCIENCE.md) · Stand und Plan: [ROADMAP.md](R
 ## Szenarien
 | Szenario | Modell | Vorbild |
 |---|---|---|
-| **Petrischale** | Agenten | Pilz in der Mitte, Futter ringsum |
+| **Petrischale** | Plasmodium | Pilz in der Mitte, Futter ringsum: der Körper findet die Quellen und verbindet sie zu einem Adernetz |
 | **Labyrinth** | Röhren | Nakagaki et al. 2000: Der Pilz füllt das Labyrinth und zieht sich auf den kürzesten Weg zurück |
 | **Tokio** | Röhren | Tero et al. 2010: 27 Städte als Futter, Meer als Wand, Berge im Westen als Licht |
 | **Voronoi** | Agenten | Jones & Adamatzky: Abstoßer teilen die Fläche, der Pilz bleibt auf den Mittellinien |

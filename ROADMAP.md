@@ -1,21 +1,37 @@
 # Roadmap und Arbeitsstand
 
-Stand: Dezember 2026. Entwicklung pausiert. Dieses Dokument hält fest, was gebaut ist, was
-offen ist und wie es weitergeht. Biologie und Quellen stehen in [SCIENCE.md](SCIENCE.md),
-das Röhrenmodell in [TUBES.md](TUBES.md).
+Stand: Dezember 2026. Biologie und Quellen stehen in [SCIENCE.md](SCIENCE.md), das Röhrenmodell
+in [TUBES.md](TUBES.md), die Oberfläche in [THEMES.md](THEMES.md).
 
 ## Kurzfassung
 
 | Phase | Inhalt | Stand |
 |---|---|---|
 | 1 | Maßstab, Uhr, Schleimspur als Gedächtnis, U-Falle | **fertig**, auf `main` |
-| 2 | Peristaltik, Pendelströmung, verzögerte Aderanpassung, Puls | **in Arbeit**, nur auf dem Entwicklungszweig, 1 Test rot |
+| – | Darstellungen „Labor“ und „Artikel“ (Theme-Schicht) | **fertig**, auf `main`, siehe THEMES.md |
+| 2 | Peristaltik, Pendelströmung, verzögerte Aderanpassung, Puls, ein Körper | **fertig** auf dem Entwicklungszweig, alle Tests grün |
 | 3 | zwei Nährstoffe (Protein:Kohlenhydrat), Feuchte/Temperatur, Lebenszyklus, Bitterstoff mit Gewöhnung, Vorwegnahme | offen |
 | 4 | Signalstoff, der mit dem Strom wandert, und Gedächtnis in den Röhrendicken | offen |
 | 5+6 | Laborpanel mit Messwerten und Netzkennzahlen, Versuchs-Szenarien, Doku | offen |
 
-Zweige: `main` = Stand nach Phase 1 (Commit `1eb2083`, über GitHub Pages online).
-`claude/slime-mold-simulation-oubx0n` = zusätzlich der Phase-2-Zwischenstand.
+Zweige: `main` = Phase 1 plus Theme-Schicht (über GitHub Pages online).
+`claude/slime-mold-simulation-oubx0n` = zusätzlich Phase 2.
+
+### Theme-Schicht (auf main)
+
+Die Oberfläche ist in Inhalt, Markup und Darstellung getrennt (Einzelheiten in
+[THEMES.md](THEMES.md)). Für die weitere Arbeit gilt:
+
+- Alle Texte und Parameterdefinitionen stehen in `content.js` (normale Schreibweise; das
+  Labor-Theme setzt per CSS klein). Neue Regler des Plasmodiums gehören nach `C.params.bio`,
+  mit `label`, `unit` und `symbol`, wo es ein echtes gibt; sie erscheinen in beiden
+  Darstellungen und in Tab. 2 des Artikels.
+- `ui.js` baut das Bedienfeld; kein Markup in `index.html` oder `main.js` schreiben.
+- Neue biologische Regeln bekommen eine Zeile in `C.article.models.plasmodium` mit Zitat
+  (`[[schlüssel]]`); neue Quellen kommen nach `refs` (Nature-Format).
+- Neue Messgrößen (Phase 5) kommen nach `figures.js` (`keys()`, `sample()`), Beschriftungen nach
+  `C.article.figures.series`/`short`.
+- Nach Änderungen am Bild beide Darstellungen prüfen (Adresse mit `~paper`).
 
 ## Phase 1 (fertig, auf main)
 
@@ -41,7 +57,7 @@ und Messwerte in SCIENCE.md, Abschnitt 3.1.
   mit Reglern, Uhr in der Statuszeile, 1-cm-Maßstabsbalken, Hinweis oben rechts
 - `test/run.js`: Barrieren-Test, U-Fallen-Test (sauber entkommt, beschichtet nicht, lebt aber)
 
-## Phase 2 (in Arbeit, nur auf dem Entwicklungszweig)
+## Phase 2 (fertig, auf dem Entwicklungszweig)
 
 ### Was gebaut ist
 
@@ -66,52 +82,42 @@ und Messwerte in SCIENCE.md, Abschnitt 3.1.
   `closesLoop()`), Brücken nur, wenn beide Hälften ≥ `split`·n bleiben. Fadenenden auf altem
   Schleim werden schneller eingezogen (`tipRetract`).
 - **Puls im Bild** (`render.js`, `waveUniforms()`): Die Kontraktionswelle moduliert Adern und
-  Körper in allen drei Ansichten; bei hohem Tempo wird sie ausgeblendet, damit nichts flackert.
+  Körper (Pixel, Körper, Glanz und die Dunkelfeld-Ansichten; das Schema im Artikel bleibt still);
+  bei hohem Tempo wird sie ausgeblendet, damit nichts flackert.
 - Neue Parameter (Standardwerte in `sim.js`): `pump` 1, `foodPump` 3, `pulsePeriod` 90 s,
-  `waveLen` 1, `shearDelay` 120 s, `pressure` 0,3, `whole` 1, `wholeMove` 0, `split` 0,35,
+  `waveLen` 1, `shearDelay` 120 s, `pressure` 0,3, `whole` 1, `wholeMove` 0, `split` 0,
   `tipRetract` 8, `tear` 0,05.
 
 Ergebnis: In der Petrischale (großes Impfstück) bildet das Plasmodium ein zusammenhängendes
 Adernetz zwischen den Futterquellen, mit Schleifen, das sich über die Zeit umbaut – deutlich
 näher an echten Aufnahmen als vorher (dort ein Klumpen pro Futterquelle).
 
-### Offenes Problem: Zusammenhalt gegen U-Falle
+### Entscheidung: Zusammenhalt gegen U-Falle
 
-Der Test `u-trap: …` in `test/run.js` schlägt auf diesem Zweig fehl. Alle anderen Tests
-laufen. Ursache ist die Zusammenhalt-Regel (`whole`):
+Die strenge Zusammenhalt-Regel (`whole: 1`, `wholeMove: 0`, `split: 0`) hält den Körper beim
+Bewegen und beim Abbau in einem Stück. Nur so bleibt das Netz in der Petrischale verbunden. Die
+U-Falle verlässt der Körper damit langsamer, aber sicher: 6/6 nach 16–33 h, beschichtet 0/6
+bis 34 h (Reid beobachtete 120 h). Der Fallen-Test prüft deshalb bis 30 000 Schritte.
 
-| Einstellung | U-Falle sauber (6 Seeds, 12 000 Schritte) | beschichtet | Petrischale (Teile, 3 Seeds) |
+Gemessene Alternativen (je 6 Seeds Falle bis 12 000 Schritte, 3 Seeds Schale):
+
+| Einstellung | Falle sauber | beschichtet | Schale (Teile) |
 |---|---|---|---|
-| `whole: 1`, `split: 0` (streng) | 0/6 | 0/6 | **1, 1, 1** |
-| `whole: 1`, `split: 0.35` (Standard jetzt) | 0–2/6 | 0/6 | 3, 3, 3 |
-| `whole: 2` (nur futterverbundene Teile halten) | **6/6** | **0/6** | 4–5 |
-| `whole: 3` (nur Zellen auf Adern halten) | **6/6** | **0/6** | 3–6 |
-| `whole: 0` (aus, wie Phase 1) | 6/6 | – | 4–6 |
+| streng (gewählt) | 0/6 bis 12 000, **6/6 bis 30 000** | **0/6** | **1, 1, 1** |
+| `split: 0.35` (Teilen in große Hälften) | 0–2/6 | 0/6 | 3, 3, 3 |
+| `wholeMove: -2` (beim Bewegen nur Adern und Futternetz halten) | 6/6 | 0/6 | 4–5 |
+| `whole: 2` / `whole: 3` (nur Futternetz / nur Adern halten) | 6/6 | 0/6 | 3–6 |
 
-Beobachtung: In der Falle bildet die Front eine Sichel, deren Enden um beide Arme greifen. In
-Phase 1 riss die Mitte am Fallenboden und beide Hälften liefen ums Hindernis zum Futter. Mit
-strenger Topologie hält die Mitte als Brücke fest, der Körper zieht in beide Richtungen und
-erkundet dann oft vom Futter weg.
+Die Varianten bleiben als Parameter erhalten (`holds()`, `holdsMove()` in `sim.js`).
 
-Ideen für den Wiedereinstieg:
-1. Laufen lassen, ob mit strenger Topologie die Flucht nur länger dauert (Reid beobachtete
-   120 h; wir testen bis etwa 13,5 h). Ein Lauf bis 30 000 Schritte war angefangen, aber nicht
-   fertig. Danach evtl. das Zeitfenster des Tests verlängern.
-2. Eine Regel finden, die beides erfüllt, z. B. die Brücke darf reißen, wenn beide Hälften
-   eine eigene Front auf frischem Agar haben (Zug in zwei Richtungen), oder das Reißen an
-   die Duftrichtung koppeln.
-3. Prüfen, ob die Röhrenlenkung (`tubeW` 20) beim reinen Erkunden zu stark ist: Ohne Futter
-   lenken die Pump-Adern die Agenten zurück in den Körper statt nach vorn.
+### Noch offen (kann später kommen)
 
-Weitere offene Punkte in Phase 2:
-- Plasmaströmung als sichtbare Körnchen entlang der Adern (hin und her) ist noch nicht
-  gebaut; derzeit nur der Puls.
-- Das Szenario Petrischale impft für das Plasmodium zu wenig (Radius ≈ 2 % der Schale); mit
-  ~800 Agenten bleibt es liegen. Ein eigenes Impfstück für das Plasmodium (Radius ≈ 20 Zellen
-  bei 389×287) funktioniert.
-- Rechenzeit: Ein Schritt kostet in der Petrischale etwa 7–8 ms (davon Röhren etwa 3 ms pro
-  Schritt). Bei Tempo 1× gehen sich 60 Schritte/s nicht ganz aus.
-- SCIENCE.md um einen Abschnitt „Stand Phase 2“ mit Messwerten ergänzen, Screenshots.
+- Plasmaströmung als sichtbare Körnchen, die in den Adern hin und her laufen.
+- Rechenzeit: ein Schritt kostet in der Petrischale etwa 6–8 ms (Röhren etwa 3 ms pro Schritt).
+- Auf dem Handy (kleines Raster) wächst das Netz langsamer und erreicht in gleicher Zeit
+  weniger Quellen.
+- Die Falle braucht mit einem Stück Körper bis 33 h; eine Regel, die den Körper beim Zug in
+  zwei Richtungen teilt, ohne das Schalennetz zu zerlegen, wäre biologisch interessant.
 
 ## Phasen 3–6 (Plan, unverändert aus SCIENCE.md)
 
@@ -126,7 +132,8 @@ Weitere offene Punkte in Phase 2:
 - **5 – Laborpanel**: Zeit, Fläche, Biomasse, Netzlänge, Tero-Kennzahlen gegen den minimalen
   Spannbaum (Kosten, Effizienz, Ausfallsicherheit über Brücken), Geschwindigkeits-Verlauf.
 - **6 – Versuchs-Szenarien**: Diät-Wahl, periodische Kälte, Gedächtnis, Licht-Risiko-Route,
-  Gewöhnung; Doku und Bildvergleich. Danach: Plasmodium als Standardmodell der Petrischale.
+  Gewöhnung; Doku und Bildvergleich. (Die Petrischale startet seit Phase 2 schon mit dem
+  Plasmodium.)
 
 ## Werkzeuge zum Weitermachen
 

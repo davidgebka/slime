@@ -75,7 +75,7 @@
     pressure: 0.3,     // a full reserve speeds up growth at the margin
     whole: 1,          // keep the body in one piece (digital topology, see cuts())
     wholeMove: 0,      // … also when moving off ground with at least this much slime (0: always, >1: never)
-    split: 0.35,       // a bridge may tear if both halves keep at least this share of the body
+    split: 0,          // a bridge may tear if both halves keep at least this share (0: never)
     tipRetract: 8,     // strand ends on old slime are resorbed this much faster
     tear: 0.05,        // chance that a loop strand without a tube may tear (bridges never do)
     turnover: 0.03,    // the rear on old slime is resorbed and its mass streams to the front
@@ -349,7 +349,7 @@
             // and do not tear the body apart by leaving
             // the fluid front on fresh agar may pinch off pieces; on old slime (strands and
             // rear) a move must not tear the body
-            else if (this.mucus[oi] >= p.wholeMove && this.holds(x | 0, y | 0) && this.cuts(x | 0, y | 0, ni)) ni = -1;
+            else if (this.holdsMove(oi, x | 0, y | 0) && this.holds(x | 0, y | 0) && this.cuts(x | 0, y | 0, ni)) ni = -1;
           }
         }
         if (ni < 0) {
@@ -529,6 +529,15 @@
       const w = this.p.whole;
       return w === 1 || (w === 2 && this.tubes && this.tubes.nodeFed[this.tubes.nodeAt(x, y)] === 1)
         || (w === 3 && this.tube[y * this.W + x] > 0.15);
+    }
+
+    // moving: wholeMove ≥ 0: hold on ground with at least that much slime; −1: hold on veins
+    // only; −2: hold on veins and in parts of the network that reach food
+    holdsMove(c, x, y) {
+      const w = this.p.wholeMove;
+      if (w >= 0) return this.mucus[c] >= w;
+      if (this.tube[c] > 0.15) return true;
+      return w === -2 && this.tubes && this.tubes.nodeFed[this.tubes.nodeAt(x, y)] === 1;
     }
 
     // A strand that closes a loop may tear when it carries no tube: unused connections are

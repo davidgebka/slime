@@ -292,6 +292,36 @@ function reachFood(s, steps, r) {
   return -1;
 }
 
+// how many separate pieces the plasmodium body forms (8-connected occupied cells)
+function pieces(s) {
+  const W = s.W, H = s.H, seen = new Uint8Array(W * H), st = [];
+  let c = 0;
+  for (let i = 0; i < W * H; i++) {
+    if (!s.occ[i] || seen[i]) continue;
+    c++; seen[i] = 1; st.push(i);
+    while (st.length) {
+      const j = st.pop(), x = j % W, y = (j / W) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx, Y = y + dy, k = Y * W + X;
+        if (X >= 0 && Y >= 0 && X < W && Y < H && s.occ[k] && !seen[k]) { seen[k] = 1; st.push(k); }
+      }
+    }
+  }
+  return c;
+}
+
+test('plasmodium: one connected vein network between the food sources', () => {
+  const s = scenario('dish', 1, 389, 287);
+  for (let i = 0; i < 6000; i++) s.step();
+  let veins = 0;
+  for (let i = 0; i < s.tube.length; i++) if (s.tube[i] > 0.2) veins++;
+  const p = pieces(s);
+  assert(p === 1, `body fell apart into ${p} pieces`);
+  assert(s.tubes.active >= 3, `only ${s.tubes.active} food sources reached`);
+  assert(veins > 300, `only ${veins} vein cells`);
+  return `${s.tubes.active} sources, ${veins} vein cells, ${s.n} agents`;
+});
+
 test('barriers stop the plasmodium but let the scent through', () => {
   const s = scenario('trap', 1, 389, 287);
   for (let i = 0; i < 600; i++) s.step();
@@ -306,13 +336,15 @@ test('barriers stop the plasmodium but let the scent through', () => {
 
 test('u-trap: own slime trail lets the plasmodium escape, a coated dish does not (Reid 2012)', () => {
   const r = 12 * 389 / 584;
-  const clean = reachFood(scenario('trap', 1, 389, 287), 12000, r);
-  const sc = scenario('trap-coated', 1, 389, 287), coated = reachFood(sc, 12000, r);
+  // the plasmodium stays one piece: it needs about 16–33 h (14 000–29 000 steps) to get out;
+  // Reid et al. watched for 120 h
+  const clean = reachFood(scenario('trap', 1, 389, 287), 30000, r);
+  const sc = scenario('trap-coated', 1, 389, 287), coated = reachFood(sc, 30000, r);
   assert(clean >= 0, 'did not escape from the trap on clean agar');
   assert(coated < 0, `escaped on coated agar after ${coated} steps`);
   // it must still be searching, not have starved: a dead plasmodium never escapes either
   assert(sc.n > 300, `coated: plasmodium wasted away (${sc.n})`);
-  return `clean: food after ${clean} steps, coated: not within 12000, ${sc.n} agents alive`;
+  return `clean: food after ${clean} steps, coated: not within 30000, ${sc.n} agents alive`;
 });
 
 console.log(failed ? `\n${failed} test(s) failed` : '\nall tests passed');
