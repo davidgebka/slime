@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   const { Sim } = window.Physarum;
+  const { SCENARIOS, applyScenario } = window.PhysarumScenarios;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => document.querySelectorAll(s);
   const canvas = $('#view');
@@ -64,10 +65,12 @@
 
   const state = {
     tool: 'food', brush: 5, scale: 2, running: true, speed: 1, model: 'agents',
+    scenario: 'dish', seed: newSeed(),
     painting: false, paintTool: null, last: null,
   };
 
-  let sim, renderer;
+  let sim, renderer, uiReady = false;
+  function newSeed() { return 1 + Math.floor(Math.random() * 99999); }
   const colorOf = {};
   const readToolColors = () => {
     const cs = getComputedStyle(document.documentElement);
@@ -83,9 +86,29 @@
     if (oldP) Object.assign(sim.p, oldP, { maxAgents: Math.round(W * H * 0.12) });
     renderer.setSim(sim);
     fit();
-    demoScene();
-    sim.setModel(state.model);
+    loadScenario(state.scenario, state.seed);
+    // a new grid size rebuilds the scenario with the same seed, but keeps the user's settings
+    if (oldP) { Object.assign(sim.p, oldP, { maxAgents: Math.round(W * H * 0.12) }); syncParams(); }
+  }
+
+  // ---- scenarios --------------------------------------------------------
+  // build a scenario from its seed; the seed is kept in the URL (#maze-1234)
+  function loadScenario(id, seed) {
+    const sc = SCENARIOS.find((x) => x.id === id) || SCENARIOS[0];
+    state.scenario = sc.id; state.seed = seed;
+    applyScenario(sim, sc, seed);
+    const m = sc.model || state.model;
+    if (uiReady) setModel(m); else { state.model = m; sim.setModel(m); }
+    if (m === 'tubes') sim.tubes.resetLattice();
     syncParams();
+    $$('#scenarios button[data-scenario]').forEach((b) => b.classList.toggle('on', b.dataset.scenario === sc.id));
+    $('#scenario-note').textContent = sc.text;
+    $('#seed').textContent = sc.id === 'empty' ? '–' : seed;
+    history.replaceState(null, '', '#' + sc.id + (sc.id === 'empty' ? '' : '-' + seed));
+  }
+  function scenarioFromHash() {
+    const m = /^#([a-z]+)(?:-(\d+))?$/.exec(location.hash);
+    if (m && SCENARIOS.some((x) => x.id === m[1])) { state.scenario = m[1]; if (m[2]) state.seed = +m[2]; }
   }
 
   // fit the canvas into the stage, keeping the grid's aspect ratio
@@ -95,18 +118,6 @@
     const w = Math.floor(sim.W * k), h = Math.floor(sim.H * k);
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
     renderer.resize(w, h);
-  }
-
-  function demoScene() {
-    const W = sim.W, H = sim.H, cx = W / 2, cy = H / 2;
-    const R = Math.min(W, H) * 0.36;
-    const fr = Math.max(2, Math.round(Math.min(W, H) * 0.012));
-    sim.paint('seed', cx, cy, fr * 2);
-    for (let k = 0; k < 7; k++) {
-      const a = k / 7 * Math.PI * 2 + 0.3;
-      const rr = R * (0.65 + 0.35 * ((k * 37) % 5) / 4);
-      sim.paint('food', cx + Math.cos(a) * rr * (W / H > 1.3 ? 1.5 : 1), cy + Math.sin(a) * rr, fr);
-    }
   }
 
   // ---- UI building ------------------------------------------------------
@@ -150,6 +161,19 @@
       el.dataset.only = d.only || '';
       paramEls.push(el); $('#tube-params').appendChild(el);
     }
+    const scen = $('#scenarios');
+    for (const sc of SCENARIOS) {
+      const b = document.createElement('button');
+      b.dataset.scenario = sc.id; b.textContent = sc.name;
+      b.onclick = () => loadScenario(sc.id, state.seed);
+      scen.appendChild(b);
+    }
+    const reroll = document.createElement('button');
+    reroll.innerHTML = '⟳ Würfeln<kbd>N</kbd>';
+    reroll.title = 'gleiches Szenario, neuer Zufall';
+    reroll.onclick = () => loadScenario(state.scenario, newSeed());
+    scen.appendChild(reroll);
+    $$('#scenarios button[data-scenario]').forEach((b) => b.classList.toggle('on', b.dataset.scenario === state.scenario));
     $$('#model button').forEach((b) => b.onclick = () => setModel(b.dataset.model));
     $('#tube-reset').onclick = () => {
       if (sim.model === 'tubes') sim.tubes.resetLattice(); else sim.tubes.clear();
@@ -168,7 +192,9 @@
     // panel buttons must not keep keyboard focus, or Space would also "click" them
     $$('#panel button').forEach((b) => b.addEventListener('click', () => b.blur()));
 
+    uiReady = true;
     setTool(state.tool); setMode('body'); markScale(); syncPlay(); setModel(state.model);
+    if (state.model === 'tubes') sim.tubes.resetLattice();
   }
 
   function syncParams() { paramEls.forEach((e) => e.sync()); markPreset(); }
@@ -253,6 +279,7 @@
     if (k >= '1' && k <= '6') setTool(TOOLS[+k - 1].id);
     else if (k === ' ') { e.preventDefault(); togglePlay(); }
     else if (k === 'm' || k === 'M') setMode(MODES[(MODES.indexOf(renderer.mode) + 1) % MODES.length]);
+    else if (k === 'n' || k === 'N') loadScenario(state.scenario, newSeed());
     else if (k === 't' || k === 'T') { const ms = ['agents', 'tubes', 'combined']; setModel(ms[(ms.indexOf(state.model) + 1) % 3]); }
     else if (k === 'f' || k === 'F') { const c = $('#field'); c.checked = !c.checked; renderer.showField = c.checked; }
     else if (k === '.') singleStep();
@@ -304,6 +331,7 @@
   }
   readToolColors();
   window.app = { get sim() { return sim; }, get renderer() { return renderer; }, init };
+  scenarioFromHash();
   init(false);
   buildUI();
   requestAnimationFrame(frame);

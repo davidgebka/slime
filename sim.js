@@ -6,6 +6,20 @@
   const T_EMPTY = 0, T_WALL = 1, T_FOOD = 2, T_POISON = 3, T_REPEL = 4;
   const BLOCKED = -1e9; // sensor value for walls / outside
   const TAU = Math.PI * 2;
+  // Replaceable random source: seeded for reproducible scenarios, Math.random otherwise.
+  let random = Math.random;
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function setSeed(seed) { random = seed === null || seed === undefined ? Math.random : mulberry32(seed); }
+
   const TubesCls = typeof module !== 'undefined' && module.exports
     ? require('./tubes.js').Tubes
     : global.PhysarumTubes && global.PhysarumTubes.Tubes;
@@ -103,7 +117,7 @@
       if (this.n >= this.cap) this.ensureCap(this.cap * 2);
       const i = this.n++;
       this.ax[i] = x; this.ay[i] = y;
-      if (a === undefined) a = Math.random() * TAU;
+      if (a === undefined) a = random() * TAU;
       this.dx[i] = Math.cos(a); this.dy[i] = Math.sin(a);
       this.moved[i] = 1;
       this.occ[ci] = 1;
@@ -154,7 +168,7 @@
       }
       if (tool === 'seed') {
         this.forDisc(cx, cy, r, (x, y) => {
-          if (Math.random() < 0.5) this.addAgent(x + Math.random(), y + Math.random());
+          if (random() < 0.5) this.addAgent(x + random(), y + random());
         });
         this.version++;
         return;
@@ -269,7 +283,7 @@
 
         let turn = 0;
         if (F > L && F > R) turn = 0;
-        else if (F < L && F < R) turn = Math.random() < 0.5 ? -1 : 1;
+        else if (F < L && F < R) turn = random() < 0.5 ? -1 : 1;
         else if (L > R) turn = -1;
         else if (R > L) turn = 1;
         if (turn !== 0) { const nc = c * cR - turn * s * sR; s = s * cR + turn * c * sR; c = nc; }
@@ -282,7 +296,7 @@
           if (type[ni] === T_WALL || (ni !== oi && occ[ni])) ni = -1;
         }
         if (ni < 0) {
-          const a = Math.random() * TAU;
+          const a = random() * TAU;
           adx[i] = Math.cos(a); ady[i] = Math.sin(a); moved[i] = 0;
           continue;
         }
@@ -334,14 +348,14 @@
         const tf = tube[y * W + x] * feed;   // tubes carry nutrients from the food sources
         if (tf > fed) fed = tf > 1 ? 1 : tf;
 
-        if (this.count(x, y, 2) - 1 > p.crowd && Math.random() < p.shrink) { this.removeAgent(i); continue; }
-        if (p.hunger > 0 && Math.random() < p.hunger * (1 - fed)) { this.removeAgent(i); continue; }
+        if (this.count(x, y, 2) - 1 > p.crowd && random() < p.shrink) { this.removeAgent(i); continue; }
+        if (p.hunger > 0 && random() < p.hunger * (1 - fed)) { this.removeAgent(i); continue; }
 
         if (!this.moved[i] || this.n >= p.maxAgents) continue;
         const c9 = this.count(x, y, 4) - 1;
         if (c9 < 1 || c9 > 10) continue;
-        if (Math.random() >= p.growth + p.growthFood * fed) continue;
-        const k0 = (Math.random() * 8) | 0;
+        if (random() >= p.growth + p.growthFood * fed) continue;
+        const k0 = (random() * 8) | 0;
         for (let k = 0; k < 8; k++) {
           const d = (k0 + k) & 7, nx = x + NB_DX[d], ny = y + NB_DY[d];
           if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
@@ -382,7 +396,7 @@
     }
   }
 
-  const api = { Sim, DEFAULTS, T_EMPTY, T_WALL, T_FOOD, T_POISON, T_REPEL };
+  const api = { Sim, DEFAULTS, setSeed, mulberry32, T_EMPTY, T_WALL, T_FOOD, T_POISON, T_REPEL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.Physarum = api;
 })(typeof window !== 'undefined' ? window : globalThis);

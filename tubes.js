@@ -279,12 +279,18 @@
 
       // the inflow spreads over the whole lattice width at first: scale it with the
       // grid so that the per-tube flux starts in the sensitive range of f(q)
-      const dt = p.tdt, gamma = p.gamma, mu = p.mu, gain = p.flow * this.flowScale;
+      // with K sources each drain only gets 1/(K−1) of the inflow: grow the inflow
+      // with √(K−1), or the tubes to outlying sources starve (measured on the Tokyo map)
+      const dt = p.tdt, gamma = p.gamma, mu = p.mu;
+      const gain = p.flow * this.flowScale * Math.sqrt(Math.max(1, act.length - 1));
       this.computeLight();
       const light = this.light, ld = p.lightDecay;
       if (act.length >= 2) {
         // one food source feeds, all others drain (Tero 2010); round robin over sources
-        const inlet = act[this.turn++ % act.length];
+        // with two sources, "B feeds" is exactly the negative of "A feeds" (same |Q|):
+        // keep refining one pressure field instead of alternating between two
+        const inlet = act.length === 2 ? act[0] : act[this.turn++ % act.length];
+        this.lastInlet = inlet;
         const b = this.b;
         b.fill(0);
         for (const t of act) {

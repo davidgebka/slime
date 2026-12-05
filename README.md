@@ -10,6 +10,20 @@ Hintergründe: [RESEARCH.md](RESEARCH.md) · Röhrenmodell und Kopplung: [TUBES.
 
 **Start:** `index.html` im Browser öffnen – kein Build, keine Abhängigkeiten. Benötigt WebGL2.
 
+## Szenarien
+| Szenario | Modell | Vorbild |
+|---|---|---|
+| **Petrischale** | Agenten | Pilz in der Mitte, Futter ringsum |
+| **Labyrinth** | Röhren | Nakagaki et al. 2000: Der Pilz füllt das Labyrinth und zieht sich auf den kürzesten Weg zurück |
+| **Tokio** | Röhren | Tero et al. 2010: 27 Städte als Futter, Meer als Wand, Berge im Westen als Licht |
+| **Voronoi** | Agenten | Jones & Adamatzky: Abstoßer teilen die Fläche, der Pilz bleibt auf den Mittellinien |
+| **Leer** | – | leere Schale |
+
+Jedes Szenario wird aus einem **Seed** gebaut, und auch der Lauf ist damit reproduzierbar. Der Seed
+steht in der Adresse (z. B. `index.html#maze-1234`), so dass sich ein Lauf weitergeben lässt.
+**Würfeln** (`N`) baut dasselbe Szenario mit neuem Zufall. Eine andere Rastergröße baut das Szenario
+mit demselben Seed neu und behält die eigenen Einstellungen.
+
 ## Ansichten
 - **Pixel** – jede Zelle roh, jeder Agent ein Pixel
 - **Körper** – weichgezeichneter, zusammenhängender Körper (Metaball-artig)
@@ -28,13 +42,15 @@ Hintergründe: [RESEARCH.md](RESEARCH.md) · Röhrenmodell und Kopplung: [TUBES.
 | `T` | Modell wechseln (Agenten → Röhren → Kombi) |
 | `F` | Duftfeld ein/aus |
 | `C` | Pilz entfernen |
+| `N` | Szenario neu würfeln |
 
 ## Tests
-`node test/run.js` – Verhaltenstests für Agenten und Röhrennetz (ohne Abhängigkeiten).
+`node test/run.js` – Verhaltenstests für Agenten, Röhrennetz und Szenarien (ohne Abhängigkeiten).
 
 ## Dateien
 - `sim.js` – Simulation (ohne DOM, auch in Node testbar)
 - `tubes.js` – Röhrennetz: Gitter, PCG-Löser, Röhrenanpassung, Kopplung
+- `scenarios.js` – Szenarien (Labyrinth, Tokio, Voronoi …) mit Seed
 - `render.js` – WebGL2-Darstellung (Shader für alle drei Ansichten)
 - `main.js` – Oberfläche, Eingabe, Hauptschleife
 - `style.css` – Farben (CSS-Variablen) und Layout

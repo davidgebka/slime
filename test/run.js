@@ -109,7 +109,7 @@ test('PCG solves the Kirchhoff system accurately', () => {
   for (const d of ['E', 'S', 'SE', 'SW']) for (let j = 0; j < T.P; j++) if (T.open[d][j]) T.D[d][j] = 0.05 + Math.random();
   s.p.iters = 2000;
   T.update();                       // assembles C and solves for one inlet
-  const inlet = (T.turn - 1) % T.terminals.length;
+  const inlet = T.lastInlet;
   const p = T.pressure[inlet], Ap = new Float64Array(T.P);
   T.matvec(p, Ap);
   let rr = 0, bb = 0;
@@ -126,7 +126,7 @@ test('flow is conserved: inlet current reaches the outlets', () => {
   const T = s.tubes;
   s.p.iters = 2000;
   T.update();
-  const inlet = (T.turn - 1) % 2, out = 1 - inlet, p = T.pressure[inlet];
+  const inlet = T.lastInlet, out = 1 - inlet, p = T.pressure[inlet];
   // net current leaving the outlet nodes through tubes
   const outNodes = new Set(T.terminals[out]);
   let q = 0;
@@ -208,6 +208,75 @@ test('combined: tubes form between reached food sources and feed the slime', () 
   assert(s.tubes.active >= 2, `only ${s.tubes.active} food sources reached`);
   assert(tubes > 20, `only ${tubes} tube cells`);
   return `${tubes} tube cells, ${s.n} agents`;
+});
+
+// ---------------------------------------------------------------- scenarios
+const { SCENARIOS, applyScenario } = require('../scenarios.js');
+const scenario = (id, seed, W = 584, H = 430) => {
+  const s = new Sim(W, H);
+  applyScenario(s, SCENARIOS.find((x) => x.id === id), seed);
+  return s;
+};
+// connected components of terminals over tubes with D ≥ thr
+function tubeComponents(T, thr) {
+  const comp = new Int32Array(T.P).fill(-1);
+  let c = 0;
+  for (const g of T.terminals) {
+    if (comp[g[0]] >= 0) continue;
+    const q = [g[0]]; comp[g[0]] = c;
+    while (q.length) {
+      const j = q.pop();
+      for (const d of ['E', 'S', 'SE', 'SW']) {
+        const o = T.off[d];
+        if (T.open[d][j] && T.D[d][j] >= thr && comp[j + o] < 0) { comp[j + o] = c; q.push(j + o); }
+        if (T.open[d][j - o] && T.D[d][j - o] >= thr && comp[j - o] < 0) { comp[j - o] = c; q.push(j - o); }
+      }
+    }
+    c++;
+  }
+  return c;
+}
+
+test('scenarios are reproducible from their seed', () => {
+  const a = scenario('maze', 42), b = scenario('maze', 42), c = scenario('maze', 43);
+  for (let i = 0; i < 50; i++) { a.step(); b.step(); }
+  let same = true, diff = false;
+  for (let i = 0; i < a.type.length; i++) { if (a.type[i] !== b.type[i]) same = false; if (a.type[i] !== c.type[i]) diff = true; }
+  for (const d of ['E', 'S']) for (let j = 0; j < a.tubes.P; j++) if (a.tubes.D[d][j] !== b.tubes.D[d][j]) same = false;
+  assert(same, 'same seed gave a different run');
+  assert(diff, 'different seeds gave the same maze');
+});
+
+test('maze: one connected tube between the food sources', () => {
+  const s = scenario('maze', 1);
+  for (let i = 0; i < 1500; i++) s.step();
+  const T = s.tubes;
+  assert(T.terminals.length === 2, `${T.terminals.length} food sources`);
+  assert(tubeComponents(T, 0.09 / s.p.gamma) === 1, 'path between the food sources is broken');
+  let wide = 0;
+  for (const d of ['E', 'S', 'SE', 'SW']) for (let j = T.O; j < T.O + T.G; j++) if (T.open[d][j] && T.D[d][j] > 0.02) wide++;
+  return `${wide} tube edges`;
+});
+
+test('tokyo: the network connects all cities', () => {
+  const s = scenario('tokyo', 1);
+  for (let i = 0; i < 4000; i++) s.step();
+  const c = tubeComponents(s.tubes, 0.02);
+  assert(c === 1, `${c} separate networks`);
+  return `${s.tubes.terminals.length} cities`;
+});
+
+test('voronoi: slime keeps away from the repellent points', () => {
+  const s = scenario('voronoi', 1, 400, 300);
+  for (let i = 0; i < 2500; i++) s.step();
+  const pts = [];
+  for (let c = 0; c < s.type.length; c++) if (s.type[c] === 4) pts.push([c % s.W, (c / s.W) | 0]);
+  const R = Math.min(s.W, s.H) * 0.06;
+  let near = 0;
+  for (let i = 0; i < s.n; i++) if (pts.some(([x, y]) => Math.hypot(s.ax[i] - x, s.ay[i] - y) < R)) near++;
+  assert(s.n > 1000, `population died (${s.n})`);
+  assert(near / s.n < 0.005, `${near} agents close to repellent points`);
+  return `${s.n} agents, ${near} close to a point`;
 });
 
 console.log(failed ? `\n${failed} test(s) failed` : '\nall tests passed');

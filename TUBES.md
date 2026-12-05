@@ -68,6 +68,11 @@ an die Reihe, und das Netz mittelt über alle Paarungen.
 - **Flussnormierung:** Anfangs verteilt sich der Zufluss über die ganze Gitterbreite. Damit der Fluss
   pro Röhre im empfindlichen Bereich von f(q) liegt, wird I₀ mit `max(GW, GH)/80` skaliert.
   Ohne diese Skalierung verkümmerte im Test alles, bevor sich ein Weg bilden konnte.
+- **Viele Futterquellen:** Bei *K* Quellen erhält jede Senke nur 1/(K−1) des Zuflusses. Deshalb
+  wächst I₀ zusätzlich mit √(K−1). *Erkenntnis aus dem Tokio-Szenario (27 Städte):* Ohne diesen
+  Faktor zerfiel das Netz in über 20 Inseln, und die Röhren zu den äußeren Städten verkümmerten.
+- **Zwei Futterquellen:** „A speist, B saugt“ ist genau das Negative von „B speist, A saugt“, und
+  |Q| ist gleich. Statt abzuwechseln wird deshalb immer dasselbe Druckfeld weiter verfeinert.
 - **Kosten** (gemessen): 2–7 ms pro Aktualisierung, viel am Anfang und wenig, sobald das Netz steht.
   Im kombinierten Modus wird jeden zweiten Simulationsschritt aktualisiert.
 
@@ -136,5 +141,17 @@ großem I₀ bleiben breite Bänder stehen. Fluss 1 mit μ = 1,3–1,5 ergibt de
 - Das echte Shuttle-Streaming (Umkehr etwa alle 1–2 Minuten) wird durch das reihum wechselnde
   Einspeisen nur zeitlich gemittelt nachgebildet.
 - Die Auflösung des Röhrennetzes ist gröber als die der Agenten. Gänge eines Labyrinths
-  sollten deshalb mindestens etwa 2·k Zellen breit sein.
+  sollten deshalb mindestens etwa 2·k Zellen breit sein. Sie sollten aber auch nicht viel breiter als
+  4·k sein: In breiten Gängen bleiben mehrere parallele Röhren stehen (Messung: Gänge von etwa 6
+  Knoten ergaben mehrere Spuren, bei 3–4 Knoten bleibt eine Röhre).
+
+## 7. Szenarien
+| Szenario | Einstellungen | Messung |
+|---|---|---|
+| Labyrinth | Gänge ≈ 4·k, μ 1,3, Tempo 0,15 | Seeds 1–5: Weg nach 1500 Schritten durchgehend |
+| Tokio | μ 2, Fluss 3 (×√26) | 27 Städte, nach 4000 Schritten ein zusammenhängendes Netz |
+| Voronoi | Agenten, Abstoßer 45, kein Hunger | genau eine Zelle je Abstoßer |
+
+Im Tokio-Szenario ist das Meer Wand und nicht Licht wie bei Tero: Das Lichtfeld einer ganzen
+Bucht reichte bis an die Küstenstädte und schnitt sie ab.
 - Die Kopplung ist phänomenologisch gewählt und nicht aus der Biophysik hergeleitet.

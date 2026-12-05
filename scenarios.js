@@ -1,0 +1,216 @@
+// Scenarios: reproducible starting setups after classic Physarum experiments.
+// Each build(sim, rng) paints the map and seeds slime; rng is a seeded random.
+(function (global) {
+  'use strict';
+  const P = typeof module !== 'undefined' && module.exports ? require('./sim.js') : global.Physarum;
+  const { T_WALL, T_FOOD, T_REPEL, mulberry32 } = P;
+
+  // ---- helpers ------------------------------------------------------------
+  // direct map edits, committed once (much faster than thousands of paint calls)
+  function commit(sim) {
+    sim.sourcesDirty = true; sim.mapVersion++; sim.wallVersion++; sim.version++;
+  }
+
+  function line(sim, x0, y0, x1, y1, r, t) {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+    for (let i = 0; i <= n; i++) {
+      const u = i / n;
+      sim.forDisc(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, r, (x, y, ci) => sim.setCell(ci, t));
+    }
+  }
+
+  function disc(sim, x, y, r, t) { sim.forDisc(x, y, r, (cx, cy, ci) => sim.setCell(ci, t)); }
+
+  function polygon(sim, pts, t) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(sim.H - 1, Math.ceil(y1)); y++)
+      for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(sim.W - 1, Math.ceil(x1)); x++) {
+        let inside = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const [xi, yi] = pts[i], [xj, yj] = pts[j];
+          if ((yi > y + 0.5) !== (yj > y + 0.5) && x + 0.5 < (xj - xi) * (y + 0.5 - yi) / (yj - yi) + xi) inside = !inside;
+        }
+        if (inside) sim.setCell(y * sim.W + x, t);
+      }
+  }
+
+  // scatter agents over all free cells up to the given fraction of the agent budget
+  function fillAgents(sim, rng, share) {
+    const free = [];
+    for (let i = 0; i < sim.W * sim.H; i++) if (sim.type[i] !== T_WALL && sim.type[i] !== T_REPEL) free.push(i);
+    const want = Math.min(free.length, Math.floor(sim.p.maxAgents * share));
+    for (let k = 0; k < want; k++) {
+      const j = k + Math.floor(rng() * (free.length - k));
+      const c = free[j]; free[j] = free[k]; free[k] = c;
+      sim.addAgent(c % sim.W + rng(), Math.floor(c / sim.W) + rng(), rng() * Math.PI * 2);
+    }
+  }
+
+  // ---- maze (Nakagaki, Yamada & Tóth 2000) ---------------------------------
+  function buildMaze(sim, rng) {
+    const W = sim.W, H = sim.H;
+    const k = sim.tubes ? sim.tubes.k : 5;
+    const cell = Math.max(4 * k, Math.floor(Math.min(W / 24, H / 18)));   // corridors ≈ 3–4 lattice nodes: one tube, no parallel lanes
+    const cols = Math.floor((W - 4) / cell), rows = Math.floor((H - 4) / cell);
+    const ox = Math.floor((W - cols * cell) / 2), oy = Math.floor((H - rows * cell) / 2);
+    const wr = Math.max(1.5, cell * 0.07);                                 // wall half-thickness
+
+    // walls[0][y][x]: wall right of (x,y); walls[1][y][x]: wall below (x,y)
+    const right = [], down = [];
+    for (let y = 0; y < rows; y++) { right.push(new Array(cols).fill(true)); down.push(new Array(cols).fill(true)); }
+    // depth-first carving gives a perfect maze (exactly one route)
+    const seen = rows && cols ? new Uint8Array(rows * cols) : null;
+    const stack = [[0, 0]]; seen[0] = 1;
+    while (stack.length) {
+      const [x, y] = stack[stack.length - 1];
+      const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+        .map(([dx, dy]) => [x + dx, y + dy, dx, dy])
+        .filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < cols && ny < rows && !seen[ny * cols + nx]);
+      if (!nb.length) { stack.pop(); continue; }
+      const [nx, ny, dx, dy] = nb[Math.floor(rng() * nb.length)];
+      if (dx === 1) right[y][x] = false; else if (dx === -1) right[y][nx] = false;
+      else if (dy === 1) down[y][x] = false; else down[ny][x] = false;
+      seen[ny * cols + nx] = 1;
+      stack.push([nx, ny]);
+    }
+    // open a few extra walls: alternative routes of different length, as in the
+    // original experiment (the slime has to pick the shortest one)
+    const extra = Math.round(cols * rows * 0.06);
+    for (let n = 0; n < extra; n++) {
+      const x = Math.floor(rng() * (cols - 1)), y = Math.floor(rng() * (rows - 1));
+      if (rng() < 0.5) right[y][x] = false; else down[y][x] = false;
+    }
+
+    // outer frame, then inner walls
+    const X = (gx) => ox + gx * cell, Y = (gy) => oy + gy * cell;
+    line(sim, X(0), Y(0), X(cols), Y(0), wr, T_WALL);
+    line(sim, X(0), Y(rows), X(cols), Y(rows), wr, T_WALL);
+    line(sim, X(0), Y(0), X(0), Y(rows), wr, T_WALL);
+    line(sim, X(cols), Y(0), X(cols), Y(rows), wr, T_WALL);
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++) {
+        if (right[y][x] && x < cols - 1) line(sim, X(x + 1), Y(y), X(x + 1), Y(y + 1), wr, T_WALL);
+        if (down[y][x] && y < rows - 1) line(sim, X(x), Y(y + 1), X(x + 1), Y(y + 1), wr, T_WALL);
+      }
+    // the area outside the frame is closed off as well
+    for (let i = 0; i < W * H; i++) {
+      const x = i % W, y = (i / W) | 0;
+      if (x < X(0) || x > X(cols) || y < Y(0) || y > Y(rows)) sim.setCell(i, T_WALL);
+    }
+    // food at entrance and exit (opposite corners)
+    const fr = Math.max(3, cell * 0.22);
+    disc(sim, X(0) + cell / 2, Y(0) + cell / 2, fr, T_FOOD);
+    disc(sim, X(cols - 1) + cell / 2, Y(rows - 1) + cell / 2, fr, T_FOOD);
+    commit(sim);
+    fillAgents(sim, rng, 0.9);   // the maze starts filled with plasmodium
+  }
+
+  // ---- Tokyo (Tero et al. 2010) ---------------------------------------------
+  // approximate positions (lat, lon) of cities around Tokyo
+  const CITIES = [
+    ['Tokio', 35.68, 139.77, 1.6], ['Yokohama', 35.45, 139.62], ['Kawasaki', 35.53, 139.70],
+    ['Chiba', 35.61, 140.12], ['Saitama', 35.86, 139.65], ['Hachiōji', 35.66, 139.32],
+    ['Tachikawa', 35.70, 139.41], ['Machida', 35.55, 139.45], ['Atsugi', 35.44, 139.36],
+    ['Fujisawa', 35.34, 139.49], ['Yokosuka', 35.28, 139.67], ['Narita', 35.78, 140.32],
+    ['Kashiwa', 35.87, 139.98], ['Funabashi', 35.70, 139.98], ['Kawagoe', 35.93, 139.49],
+    ['Tokorozawa', 35.80, 139.47], ['Ōme', 35.79, 139.26], ['Hiratsuka', 35.33, 139.35],
+    ['Kisarazu', 35.38, 139.93], ['Ichihara', 35.50, 140.11], ['Sakura', 35.72, 140.22],
+    ['Odawara', 35.26, 139.16], ['Kumagaya', 36.15, 139.39], ['Koshigaya', 35.89, 139.79],
+    ['Tsukuba', 36.08, 140.11], ['Kasukabe', 35.98, 139.75], ['Toride', 35.91, 140.05],
+  ];
+  // Tokyo Bay and Sagami Bay coastlines (lat, lon), mountains in the west
+  const TOKYO_BAY = [
+    [35.66, 139.78], [35.63, 139.88], [35.68, 139.98], [35.62, 140.06], [35.57, 140.08],
+    [35.50, 140.04], [35.42, 139.95], [35.36, 139.88], [35.29, 139.81], [35.24, 139.74],
+    [35.28, 139.69], [35.33, 139.66], [35.40, 139.66], [35.46, 139.65], [35.52, 139.73], [35.58, 139.76],
+  ];
+  const SAGAMI_BAY = [
+    [35.30, 139.55], [35.32, 139.40], [35.29, 139.25], [35.24, 139.15], [35.10, 139.10],
+    [35.10, 139.75], [35.20, 139.70], [35.26, 139.62],
+  ];
+  const BOUNDS = { lat0: 35.12, lat1: 36.22, lon0: 139.05, lon1: 140.42 };
+
+  function buildTokyo(sim, rng) {
+    const W = sim.W, H = sim.H, B = BOUNDS;
+    // keep the map's aspect ratio: 1° longitude ≈ cos(35.7°) ≈ 0.81 × 1° latitude
+    const mw = (B.lon1 - B.lon0) * 0.812, mh = B.lat1 - B.lat0;
+    const sc = Math.min((W * 0.94) / mw, (H * 0.94) / mh);
+    const ox = (W - mw * sc) / 2, oy = (H - mh * sc) / 2;
+    const map = (lat, lon) => [ox + (lon - B.lon0) * 0.812 * sc, oy + (B.lat1 - lat) * sc];
+
+    // the sea is impassable; Tero used light for it, but light from a whole bay
+    // would also reach the coastal cities
+    polygon(sim, TOKYO_BAY.map(([la, lo]) => map(la, lo)), T_WALL);
+    polygon(sim, SAGAMI_BAY.map(([la, lo]) => map(la, lo)), T_WALL);
+    // mountains in the west as light (Tero imposed terrain constraints with light)
+    polygon(sim, [map(36.22, 139.05), map(36.22, 139.13), map(35.95, 139.15), map(35.72, 139.12),
+      map(35.50, 139.08), map(35.40, 139.05)], T_REPEL);
+
+    const fr = Math.max(2, Math.min(W, H) * 0.009);
+    let tokyo = null;
+    for (const [name, la, lo, big] of CITIES) {
+      const [x, y] = map(la, lo);
+      disc(sim, x, y, fr * (big || 1), T_FOOD);
+      if (name === 'Tokio') tokyo = [x, y];
+    }
+    commit(sim);
+    // the plasmodium was placed at Tokyo
+    sim.forDisc(tokyo[0], tokyo[1], fr * 4, (x, y) => { if (rng() < 0.6) sim.addAgent(x + rng(), y + rng(), rng() * Math.PI * 2); });
+  }
+
+  // ---- Voronoi (Jones & Adamatzky: repellent stimuli) --------------------------
+  function buildVoronoi(sim, rng) {
+    const W = sim.W, H = sim.H, n = 14, minD = Math.min(W, H) * 0.17, pts = [];
+    for (let tries = 0; pts.length < n && tries < 5000; tries++) {
+      const x = W * (0.07 + 0.86 * rng()), y = H * (0.07 + 0.86 * rng());
+      if (pts.every(([px, py]) => Math.hypot(px - x, py - y) > minD)) pts.push([x, y]);
+    }
+    const r = Math.max(2, Math.min(W, H) * 0.012);
+    for (const [x, y] of pts) disc(sim, x, y, r, T_REPEL);
+    commit(sim);
+    fillAgents(sim, rng, 0.9);
+  }
+
+  // ---- petri dish: inoculation in the middle, food around ----------------------
+  function buildDish(sim, rng) {
+    const W = sim.W, H = sim.H, cx = W / 2, cy = H / 2;
+    const R = Math.min(W, H) * 0.36, fr = Math.max(2, Math.round(Math.min(W, H) * 0.012));
+    for (let k = 0; k < 7; k++) {
+      const a = k / 7 * Math.PI * 2 + 0.3 + (rng() - 0.5) * 0.4;
+      const rr = R * (0.6 + 0.4 * rng());
+      disc(sim, cx + Math.cos(a) * rr * (W / H > 1.3 ? 1.5 : 1), cy + Math.sin(a) * rr, fr, T_FOOD);
+    }
+    commit(sim);
+    sim.forDisc(cx, cy, fr * 2, (x, y) => { if (rng() < 0.5) sim.addAgent(x + rng(), y + rng(), rng() * Math.PI * 2); });
+  }
+
+  const SCENARIOS = [
+    { id: 'dish', name: 'Petrischale', model: 'agents', build: buildDish,
+      text: 'pilz in der mitte, futter ringsum · beobachte, wie er das futter findet und vernetzt' },
+    { id: 'maze', name: 'Labyrinth', model: 'tubes', build: buildMaze, params: { tdt: 0.15 },
+      text: 'nakagaki 2000 · der pilz füllt das labyrinth und zieht sich auf den kürzesten weg zwischen den futterquellen zurück' },
+    { id: 'tokyo', name: 'Tokio', model: 'tubes', build: buildTokyo, params: { mu: 2, flow: 3 },
+      text: 'tero 2010 · städte als futter, meer als wand, berge als licht · vergleiche das netz mit dem bahnnetz' },
+    { id: 'voronoi', name: 'Voronoi', model: 'agents', build: buildVoronoi, params: { hunger: 0, growth: 0.08, repelEmit: 45 },
+      text: 'jones & adamatzky · abstoßer teilen die fläche · der pilz bleibt auf den mittellinien' },
+    { id: 'empty', name: 'Leer', model: null, build: () => {}, text: 'leere schale · baue selbst' },
+  ];
+
+  // reset to defaults, apply scenario params, build with a seeded random
+  function applyScenario(sim, sc, seed) {
+    const keepMax = sim.p.maxAgents;
+    sim.clearAll();
+    Object.assign(sim.p, P.DEFAULTS, { maxAgents: keepMax }, sc.params || {});
+    if (sc.model) sim.setModel(sc.model);
+    P.setSeed(seed);                    // the simulation run is reproducible too
+    sc.build(sim, mulberry32(seed ^ 0x9e3779b9));
+    if (sim.model === 'tubes' && sim.tubes) sim.tubes.resetLattice();
+    sim.t = 0;
+    sim.version++;
+  }
+
+  const api = { SCENARIOS, applyScenario };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else global.PhysarumScenarios = api;
+})(typeof window !== 'undefined' ? window : globalThis);
