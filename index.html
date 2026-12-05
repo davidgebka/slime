@@ -11,6 +11,7 @@
   <canvas id="view"></canvas>
   <div id="status"></div>
   <div id="hint"></div>
+  <div id="scalebar" hidden><i></i><span>1 cm</span></div>
 </main>
 <div id="cursor" hidden></div>
 
@@ -33,7 +34,8 @@
 
   <section>
     <h2>Modell</h2>
-    <div class="seg" id="model">
+    <div class="grid2" id="model">
+      <button data-model="plasmodium">Plasmodium</button>
       <button data-model="agents">Agenten</button>
       <button data-model="tubes">Röhren</button>
       <button data-model="combined">Kombi</button>
@@ -72,6 +74,12 @@
     <h2>Röhren</h2>
     <button id="tube-reset" class="wide">Röhren neu</button>
     <div id="tube-params"></div>
+  </section>
+
+  <section id="bio-section">
+    <h2>Biologie</h2>
+    <div id="bio-params"></div>
+    <p class="dim small">1 schritt ≈ <b id="sec-per-step"></b> · schale <b id="dish-mm"></b></p>
   </section>
 
   <section id="agent-section">

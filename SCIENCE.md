@@ -143,6 +143,38 @@ Original geprüft werden.
 Vereinfachung: Wir simulieren keine Kontinuumsmechanik (Gel-Sol, Calcium, Aktomyosin). Die
 Modelle sind phänomenologisch und an den Messwerten oben ausgerichtet.
 
+### 3.1 Stand Phase 1: Modell „Plasmodium“
+
+Neues viertes Modell neben Agenten (Jones), Röhren (Tero) und Kombi. Es baut auf Kombi auf
+und ergänzt:
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Schleimspur | belegte Zellen hinterlassen einen Schleimfilm (0…1), Halbwertszeit 48 h; die Front meidet ihn beim Erkunden und beim Wachsen | Reid 2012 (1.1) |
+| Barrieren | Wände für den Pilz, aber Duftstoffe diffundieren darunter durch den Agar | Reid 2012, Versuchsaufbau |
+| Masse | gemeinsamer Vorrat: Wachstum kostet Masse, Futter liefert sie, Rückbau gibt sie zurück; was sich staut, drückt an den Rand | Massenbilanz (1.6) |
+| Rückbau | der hintere Teil auf altem Schleim wird abgebaut, die Masse strömt nach vorn: der Körper wandert statt sich auszudünnen | Wanderung (1.3) |
+| Ein Zellkörper | eine Bewegung braucht Nachbarn am Ziel, der Körper zerfällt nicht in Einzelteile | – |
+| „Satt“ | nur echter Kontakt mit Futter nährt, nicht Duft, der unter einer Barriere durchkommt | – |
+| Wahrnehmung | logarithmisch (Weber–Fechner): nahe am Futter verliert der Gradient an Gewicht | – |
+
+**Kalibrierung.** Die Schale ist 14 cm breit (`dishMM`), also bei 584 Zellen etwa 0,24 mm pro
+Zelle. Gemessen wandert die Front etwa 0,047 Zellen pro Schritt. Bei einer Zielgeschwindigkeit
+von 1,5 cm/h (1.3) ergibt das 2,7 s pro Schritt; bei gröberen Rastern entsprechend länger.
+Uhr und Maßstab (1 cm) stehen im Bild.
+
+**U-Falle, Ergebnis.** Raster 389×287 (etwa 4 s pro Schritt), sechs Seeds, je bis 14 000
+Schritte (etwa 16 h simulierte Zeit):
+
+| Variante | entkommen | Zeit bis zum Futter |
+|---|---|---|
+| sauberer Agar | 6 / 6 | 9 000–9 500 Schritte, etwa 10–11 h |
+| Agar vorab mit Schleim bedeckt | 0 / 6 | – (der Körper bleibt am Fallenboden, lebt aber weiter) |
+| hochkant (Handy, 195×364) | 6 / 6 sauber, 0 / 6 bedeckt | 7 300–9 600 Schritte |
+
+Qualitativ wie bei Reid (23/24 gegen 8/24). Bei uns entkommt auf bedecktem Agar keiner; Reid
+beobachtete 120 h lang, wir nur etwa 16 h. Beides ist als Test in `test/run.js` abgesichert.
+
 ## 4. Quellen (Links)
 
 - Reid et al. 2012, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC3491460

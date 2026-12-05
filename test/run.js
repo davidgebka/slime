@@ -280,5 +280,40 @@ test('voronoi: slime keeps away from the repellent points', () => {
   return `${s.n} agents, ${near} close to a point`;
 });
 
+// first step at which a slime cell is close to the food, or -1
+function reachFood(s, steps, r) {
+  let fx = 0, fy = 0, c = 0;
+  for (let i = 0; i < s.type.length; i++) if (s.type[i] === T_FOOD) { fx += i % s.W; fy += (i / s.W) | 0; c++; }
+  fx /= c; fy /= c;
+  for (let k = 0; k < steps; k++) {
+    s.step();
+    if (k % 20 === 0) for (let i = 0; i < s.n; i++) if (Math.hypot(s.ax[i] - fx, s.ay[i] - fy) < r) return k;
+  }
+  return -1;
+}
+
+test('barriers stop the plasmodium but let the scent through', () => {
+  const s = scenario('trap', 1, 389, 287);
+  for (let i = 0; i < 600; i++) s.step();
+  let onWall = 0, scentBehind = 0, open = 0;
+  for (let i = 0; i < s.n; i++) if (s.type[(s.ay[i] | 0) * s.W + (s.ax[i] | 0)] === T_WALL) onWall++;
+  for (let c = 0; c < s.type.length; c++) if (s.type[c] === T_WALL) { open += s.chemOpen[c]; if (s.chem[c] > 0) scentBehind++; }
+  assert(onWall === 0, `${onWall} agents on the barrier`);
+  assert(scentBehind > 0 && open > 0, 'glucose does not diffuse under the barrier');
+  assert(s.n > 200, `plasmodium died (${s.n})`);
+  return `${s.n} agents, scent on ${scentBehind} barrier cells`;
+});
+
+test('u-trap: own slime trail lets the plasmodium escape, a coated dish does not (Reid 2012)', () => {
+  const r = 12 * 389 / 584;
+  const clean = reachFood(scenario('trap', 1, 389, 287), 12000, r);
+  const sc = scenario('trap-coated', 1, 389, 287), coated = reachFood(sc, 12000, r);
+  assert(clean >= 0, 'did not escape from the trap on clean agar');
+  assert(coated < 0, `escaped on coated agar after ${coated} steps`);
+  // it must still be searching, not have starved: a dead plasmodium never escapes either
+  assert(sc.n > 300, `coated: plasmodium wasted away (${sc.n})`);
+  return `clean: food after ${clean} steps, coated: not within 12000, ${sc.n} agents alive`;
+});
+
 console.log(failed ? `\n${failed} test(s) failed` : '\nall tests passed');
 process.exit(failed ? 1 : 0);

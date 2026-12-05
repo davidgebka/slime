@@ -51,7 +51,7 @@ void main() {
 precision highp float;
 in vec2 vUv;
 out vec4 o;
-uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube;
+uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus;
 uniform vec2 uSim;
 uniform int uMode;
 uniform float uField, uFieldRef, uTime, uAgentVis, uTubeVis;
@@ -76,10 +76,14 @@ float bilin(sampler2D t, vec2 uv) {
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
+// the agar: scent halo (optional) and the matte film of extracellular slime the
+// plasmodium leaves behind (Reid et al. 2012)
 vec3 halo(vec2 uv) {
-  if (uField < 0.5) return vec3(0.0);
+  float m = texture(uMucus, uv).r;
+  vec3 g = cSlime * vec3(0.42, 0.40, 0.22) * m * 0.32;
+  if (uField < 0.5) return g;
   float v = bilin(uChem, uv) * uFieldRef;
-  return v > 0.0 ? cFood * min(1.0, v) * 0.10 : cRepel * min(1.0, -v) * 0.12;
+  return g + (v > 0.0 ? cFood * min(1.0, v) * 0.10 : cRepel * min(1.0, -v) * 0.12);
 }
 
 // ---------------------------------------------------------------- pixel / body
@@ -357,6 +361,7 @@ void main() {
         type: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
         food: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
         tube: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
+        mucus: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
         a: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
         b: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR),
       };
@@ -371,6 +376,7 @@ void main() {
       this.fbA = fb(this.tex.a); this.fbB = fb(this.tex.b);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.uploaded = -1; // sim.version last uploaded
+      this.mucusUploaded = -1;
       this.blurred = -1;  // sim.version last blurred
     }
 
@@ -405,7 +411,7 @@ void main() {
     visibility(P) {
       const m = this.sim.model;
       this.gl.uniform1f(P.u.uAgentVis, m === 'tubes' ? 0 : 1);
-      this.gl.uniform1f(P.u.uTubeVis, m === 'tubes' ? 1.1 : m === 'combined' ? 0.7 : 0);
+      this.gl.uniform1f(P.u.uTubeVis, m === 'tubes' ? 1.1 : this.sim.coupled ? 0.7 : 0);
     }
 
     draw() {
@@ -422,6 +428,14 @@ void main() {
         this.upload(T.type, gl.RED, gl.UNSIGNED_BYTE, s.type);
         this.upload(T.food, gl.RED, gl.FLOAT, s.food);
         this.upload(T.tube, gl.RED, gl.FLOAT, s.tube);
+        // the slime film changes slowly: refresh it every few steps, or when it was edited
+        if (s.mucusVersion !== this.mucusUploaded || (s.model === 'plasmodium' && (s.t & 3) === 0)) {
+          const m8 = this.mucus8 && this.mucus8.length === s.mucus.length ? this.mucus8 : (this.mucus8 = new Uint8Array(s.mucus.length));
+          const mu = s.mucus;
+          for (let i = 0; i < mu.length; i++) m8[i] = mu[i] * 255;
+          this.upload(T.mucus, gl.RED, gl.UNSIGNED_BYTE, m8);
+          this.mucusUploaded = s.mucusVersion;
+        }
         this.uploaded = s.version;
       }
 
@@ -447,6 +461,7 @@ void main() {
       gl.useProgram(P.p);
       this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
       this.bind(P, 'uChem', 3, T.chem); this.bind(P, 'uBlur', 4, T.a); this.bind(P, 'uTube', 6, T.tube);
+      this.bind(P, 'uMucus', 7, T.mucus);
       this.visibility(P);
       gl.uniform2f(P.u.uSim, W, H);
       gl.uniform1i(P.u.uMode, mode);

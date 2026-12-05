@@ -65,8 +65,13 @@ body { display: flex; }
   white-space: nowrap;
 }
 #status { left: 14px; }
-#hint { right: 14px; }
+#hint { right: 14px; bottom: auto; top: 12px; }
 #status b { color: var(--text); font-weight: normal; }
+#scalebar {
+  position: absolute; left: 14px; top: 12px; pointer-events: none;
+  font-size: 10px; letter-spacing: 0.1em; color: var(--text-dim);
+}
+#scalebar i { display: block; height: 4px; margin-bottom: 3px; border: 1px solid var(--text-dim); border-top: 0; }
 
 /* ---- panel ---------------------------------------------------------- */
 #panel {

@@ -35,6 +35,17 @@
       }
   }
 
+  // a barrier (acetate strip on the agar): the slime cannot cross it, but chemicals
+  // diffuse underneath through the agar
+  function barrier(sim, x0, y0, x1, y1, r) {
+    line(sim, x0, y0, x1, y1, r, T_WALL);
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+    for (let i = 0; i <= n; i++) {
+      const u = i / n;
+      sim.forDisc(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, r, (x, y, ci) => { sim.chemOpen[ci] = 1; });
+    }
+  }
+
   // scatter agents over all free cells up to the given fraction of the agent budget
   function fillAgents(sim, rng, share) {
     const free = [];
@@ -187,6 +198,29 @@
     sim.forDisc(cx, cy, fr * 2, (x, y) => { if (rng() < 0.5) sim.addAgent(x + rng(), y + rng(), rng() * Math.PI * 2); });
   }
 
+  // ---- U-shaped trap (Reid et al. 2012) ------------------------------------
+  // The plasmodium starts inside a U-shaped barrier; 2 % glucose lies behind its base.
+  // The glucose diffuses under the barrier and pulls the slime against the base; to reach
+  // it, the slime has to turn away and leave the trap through the opening. Its own slime
+  // trail tells it where it has already searched. On a dish pre-coated with slime that
+  // memory is masked (Reid: 23 of 24 escaped on clean agar, 8 of 24 on coated agar).
+  function buildTrap(coated) {
+    return function (sim, rng) {
+      const W = sim.W, H = sim.H;
+      // landscape: the trap and the food side by side; portrait screens get the full width
+      const s = Math.max(Math.min(W / 1.6, H), Math.min(W / 1.05, H / 1.6));
+      const cx = W * 0.5, cy = H * 0.5, r = Math.max(1.5, s * 0.008);
+      const bx = cx + s * 0.16, ax = cx - s * 0.2, top = cy - s * 0.22, bot = cy + s * 0.22;
+      barrier(sim, bx, top, bx, bot, r);           // base
+      barrier(sim, ax, top, bx, top, r);           // arms, opening towards the left
+      barrier(sim, ax, bot, bx, bot, r);
+      disc(sim, cx + s * 0.42, cy, Math.max(3, s * 0.035), T_FOOD);
+      commit(sim);
+      if (coated) { sim.mucus.fill(1); sim.mucusVersion++; }
+      sim.forDisc(bx - s * 0.1, cy, s * 0.085, (x, y) => { if (rng() < 0.6) sim.addAgent(x + rng(), y + rng(), rng() * Math.PI * 2); });
+    };
+  }
+
   const SCENARIOS = [
     { id: 'dish', name: 'Petrischale', model: 'agents', build: buildDish,
       text: 'pilz in der mitte, futter ringsum · beobachte, wie er das futter findet und vernetzt' },
@@ -196,6 +230,10 @@
       text: 'tero 2010 · städte als futter, meer als wand, berge als licht · vergleiche das netz mit dem bahnnetz' },
     { id: 'voronoi', name: 'Voronoi', model: 'agents', build: buildVoronoi, params: { hunger: 0, growth: 0.08, repelEmit: 45 },
       text: 'jones & adamatzky · abstoßer teilen die fläche · der pilz bleibt auf den mittellinien' },
+    { id: 'trap', name: 'U-Falle', model: 'plasmodium', build: buildTrap(false),
+      text: 'reid 2012 · glucose hinter der falle zieht den pilz gegen die wand · seine schleimspur zeigt ihm, wo er schon gesucht hat' },
+    { id: 'trap-coated', name: 'U-Falle +', model: 'plasmodium', build: buildTrap(true),
+      text: 'reid 2012 · dieselbe falle auf schleim-beschichtetem agar: das gedächtnis ist überdeckt, der pilz irrt länger umher' },
     { id: 'empty', name: 'Leer', model: null, build: () => {}, text: 'leere schale · baue selbst' },
   ];
 

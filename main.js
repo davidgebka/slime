@@ -38,13 +38,24 @@
     { k: 'gamma', label: 'Abbau γ', min: 0.2, max: 3, step: 0.05 },
     { k: 'flow', label: 'Fluss I₀', min: 0.2, max: 5, step: 0.1 },
     { k: 'tdt', label: 'Röhren-Tempo', min: 0.02, max: 0.5, step: 0.01 },
-    { k: 'tubeW', label: 'Kopplung Lenkung', min: 0, max: 60, step: 1, only: 'combined' },
-    { k: 'tubeFeed', label: 'Kopplung Versorgung', min: 0, max: 2, step: 0.05, only: 'combined' },
-    { k: 'dBase', label: 'Plasmaschicht', min: 0.01, max: 0.5, step: 0.01, only: 'combined' },
+    { k: 'tubeW', label: 'Kopplung Lenkung', min: 0, max: 60, step: 1, only: 'coupled' },
+    { k: 'tubeFeed', label: 'Kopplung Versorgung', min: 0, max: 2, step: 0.05, only: 'coupled' },
+    { k: 'dBase', label: 'Plasmaschicht', min: 0.01, max: 0.5, step: 0.01, only: 'coupled' },
     { k: 'iters', label: 'Löser-Iterationen', min: 5, max: 60, step: 1 },
   ];
 
+  // the living organism (see SCIENCE.md for the sources)
+  const BIO_PARAMS = [
+    { k: 'mucusW', label: 'Schleim meiden', min: 0, max: 60, step: 1 },
+    { k: 'mucusHalfLife', label: 'Schleim-Halbwertszeit', min: 1, max: 200, step: 1, unit: ' h' },
+    { k: 'chemLog', label: 'Duft-Empfindlichkeit', min: 0, max: 40, step: 1 },
+    { k: 'cohesion', label: 'Zusammenhalt', min: 0, max: 4, step: 1 },
+    { k: 'turnover', label: 'Rückbau hinten', min: 0, max: 0.1, step: 0.005 },
+    { k: 'foodYield', label: 'Futter-Ertrag', min: 0, max: 20, step: 0.5 },
+  ];
+
   const MODEL_NOTES = {
+    plasmodium: 'ein einziger riesiger zellkörper · begrenzte masse · meidet die eigene schleimspur · röhren tragen den strom',
     agents: 'jones · agenten folgen ihrer spur, wachsen und sterben',
     tubes: 'tero · röhrennetz passt sich dem fluss zwischen den futterquellen an',
     combined: 'agenten erkunden · röhren optimieren den transport und lenken zurück',
@@ -156,6 +167,10 @@
       const el = slider(d, () => sim.p[d.k], (v) => { sim.p[d.k] = v; if (d.k === 'maxAgents') sim.ensureCap(v); markPreset(); }, fmt);
       paramEls.push(el); params.appendChild(el);
     }
+    for (const d of BIO_PARAMS) {
+      const el = slider(d, () => sim.p[d.k], (v) => { sim.p[d.k] = v; }, (v) => (+v.toFixed(4)) + (d.unit || ''));
+      paramEls.push(el); $('#bio-params').appendChild(el);
+    }
     for (const d of TUBE_PARAMS) {
       const el = slider(d, () => sim.p[d.k], (v) => { sim.p[d.k] = v; }, (v) => String(+v.toFixed(3)));
       el.dataset.only = d.only || '';
@@ -227,8 +242,10 @@
     $('#model-note').textContent = MODEL_NOTES[m];
     $('#tube-section').hidden = m === 'agents';
     $('#agent-section').hidden = m === 'tubes';
+    $('#bio-section').hidden = m !== 'plasmodium';
+    $('#scalebar').hidden = m !== 'plasmodium';
     $('#tube-reset').textContent = m === 'tubes' ? 'Röhrengitter neu' : 'Röhren entfernen';
-    $$('#tube-params .param').forEach((el) => { el.hidden = !!el.dataset.only && el.dataset.only !== m; });
+    $$('#tube-params .param').forEach((el) => { el.hidden = el.dataset.only === 'coupled' && !sim.coupled; });
     setTool(state.tool);
   }
   function setMode(m) {
@@ -290,7 +307,7 @@
     else if (k === ' ') { e.preventDefault(); togglePlay(); }
     else if (k === 'm' || k === 'M') setMode(MODES[(MODES.indexOf(renderer.mode) + 1) % MODES.length]);
     else if (k === 'n' || k === 'N') loadScenario(state.scenario, newSeed());
-    else if (k === 't' || k === 'T') { const ms = ['agents', 'tubes', 'combined']; setModel(ms[(ms.indexOf(state.model) + 1) % 3]); }
+    else if (k === 't' || k === 'T') { const ms = ['plasmodium', 'agents', 'tubes', 'combined']; setModel(ms[(ms.indexOf(state.model) + 1) % ms.length]); }
     else if (k === 'f' || k === 'F') { const c = $('#field'); c.checked = !c.checked; renderer.showField = c.checked; }
     else if (k === '.') singleStep();
     else if (k === '[') { state.brush = Math.max(1, state.brush - 1); brushEl.sync(); updateCursor(); }
@@ -305,6 +322,20 @@
   let frames = 0, fps = 0, lastT = performance.now(), simMs = 0, statusT = 0;
   const status = $('#status');
   const pad = (n, l) => String(n).padStart(l, '0');
+  // simulated time of the calibrated plasmodium model
+  function clock(s) {
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return h ? `${h}h ${pad(m, 2)}m` : `${m}m ${pad(Math.floor(s) % 60, 2)}s`;
+  }
+  // a 1 cm bar (or 1 mm on tiny dishes) in canvas pixels
+  function updateScaleBar() {
+    const pxPerMM = canvas.getBoundingClientRect().width / sim.W / sim.mmPerCell;
+    const mm = pxPerMM * 10 > 30 ? 10 : 5;
+    $('#scalebar i').style.width = (pxPerMM * mm).toFixed(1) + 'px';
+    $('#scalebar span').textContent = mm === 10 ? '1 cm' : '5 mm';
+    $('#sec-per-step').textContent = sim.secPerStep.toFixed(1) + ' s';
+    $('#dish-mm').textContent = (sim.p.dishMM / 10).toFixed(0) + ' cm';
+  }
 
   let acc = 0, prevNow = performance.now();
   function frame(now) {
@@ -327,8 +358,11 @@
       statusT = now;
       const tb = sim.tubes && sim.model !== 'agents'
         ? `<span class="opt"> · Röhren <b>${sim.tubes.solveMs.toFixed(1)}ms</b></span> · Quellen <b>${sim.tubes.active}/${sim.tubes.terminals.length}</b>` : '';
-      const ag = sim.model === 'tubes' ? '' : ` · Agenten <b>${sim.n}</b>`;
-      status.innerHTML = `T <b>${pad(sim.t, 6)}</b>${ag}${tb}<span class="opt"> · FPS <b>${fps}</b> · Schritt <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b></span>${state.running ? '' : ' · <b>pausiert</b>'}`;
+      const bio = sim.model === 'plasmodium';
+      const ag = sim.model === 'tubes' ? '' : ` · ${bio ? 'Zellkörper' : 'Agenten'} <b>${sim.n}</b>`;
+      const t = bio ? `<b>${clock(sim.seconds)}</b><span class="opt"> · T <b>${pad(sim.t, 6)}</b></span>` : `T <b>${pad(sim.t, 6)}</b>`;
+      if (bio) updateScaleBar();
+      status.innerHTML = `${t}${ag}${tb}<span class="opt"> · FPS <b>${fps}</b> · Schritt <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b></span>${state.running ? '' : ' · <b>pausiert</b>'}`;
     }
     requestAnimationFrame(frame);
   }

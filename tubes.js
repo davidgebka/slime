@@ -252,7 +252,7 @@
     // ---- one adaptation step -------------------------------------------------
     update() {
       const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
-      const s = this.sim, p = s.p, combined = s.model === 'combined';
+      const s = this.sim, p = s.p, combined = s.coupled;
       this.sync();
       if (combined) this.computeCover();
       const O = this.O, e = O + this.G, cover = this.cover;

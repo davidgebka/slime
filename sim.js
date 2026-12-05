@@ -57,6 +57,21 @@
     iters: 30,         // max PCG iterations per solve (warm-started, stops early)
     lightDecay: 3.0,   // extra tube decay under repellent ('light', as in Tero 2010)
     tubeEvery: 2,      // combined: update tubes every n steps
+    // plasmodium: the living organism (see SCIENCE.md)
+    mucusDep: 0.03,    // extracellular slime laid down per step on occupied ground
+    mucusHalfLife: 48, // hours until a slime trail has faded to half
+    mucusW: 20,        // how strongly the front avoids its own slime trail (Reid 2012)
+    chemLog: 15,       // plasmodium senses log concentration (scale of the log response)
+    mucusGrowth: 0.5,  // growth into slime-covered ground is suppressed by this share
+    cohesion: 2,       // plasmodium is one cell: a move needs this many neighbours at the target
+    foodYield: 6,      // biomass (agents) gained per unit of food eaten
+    metab: 0.00001,    // reserve burnt per agent and step (maintenance; starves over days)
+    recycle: 0.998,    // share of a resorbed agent's mass returned to the reserve
+    pressure: 0.3,     // a full reserve speeds up growth at the margin
+    turnover: 0.03,    // the rear on old slime is resorbed and its mass streams to the front
+    starve: 0.03,      // extra resorption while the reserve is used up
+    dishMM: 140,       // physical width of the grid in mm
+    secPerStep: 2.7,   // simulated seconds per step at 0.24 mm/cell: front ≈ 1.5 cm/h (SCIENCE.md)
   };
 
   class Sim {
@@ -77,8 +92,12 @@
       this.version = 0;     // bumped on every change (renderer skips uploads otherwise)
       this.mapVersion = 0;  // type/food layout changed
       this.wallVersion = 0; // walls changed
-      this.model = 'agents'; // 'agents' | 'tubes' | 'combined'
+      this.model = 'agents'; // 'agents' | 'tubes' | 'combined' | 'plasmodium'
       this.tube = new Float32Array(N); // tube thickness on the fine grid (rendering + coupling)
+      this.mucus = new Float32Array(N); // extracellular slime left on the agar (0..1)
+      this.chemOpen = new Float32Array(N).fill(1); // like open, but barriers let chemicals pass
+      this.mucusVersion = 0;
+      this.reserve = 0;     // plasmodium: shared biomass reserve (in agents), fed by food
       this.p = Object.assign({}, DEFAULTS, { maxAgents: Math.round(N * 0.12) });
       this.cap = 0; this.n = 0; this.t = 0;
       this.ensureCap(Math.max(this.p.maxAgents, 1024));
@@ -90,9 +109,17 @@
       this.model = m;
       if (!this.tubes) return;
       if (m === 'tubes') this.tubes.resetLattice();   // Tero: start from a full lattice
-      else this.tubes.clear();                        // combined grows tubes from the sheet
+      else this.tubes.clear();                        // combined / plasmodium grow tubes from the sheet
       this.version++;
     }
+
+    // agents and tubes interact (combined, and the living plasmodium built on it)
+    get coupled() { return this.model === 'combined' || this.model === 'plasmodium'; }
+
+    // physical scale: mm per cell, simulated seconds per step (slower cells = more time)
+    get mmPerCell() { return this.p.dishMM / this.W; }
+    get secPerStep() { return this.p.secPerStep * this.mmPerCell / 0.24; }
+    get seconds() { return this.t * this.secPerStep; }
 
     ensureCap(c) {
       if (c <= this.cap) return;
@@ -154,6 +181,7 @@
     setCell(ci, t) {
       this.type[ci] = t;
       this.open[ci] = t === T_WALL ? 0 : 1;
+      this.chemOpen[ci] = this.open[ci];
       this.food[ci] = t === T_FOOD ? 1 : 0;
       if (t === T_WALL) { this.trail[ci] = 0; this.chem[ci] = 0; }
     }
@@ -178,23 +206,25 @@
       let kill = null;
       this.forDisc(cx, cy, r, (x, y, ci) => {
         this.setCell(ci, t);
-        if (t === T_EMPTY) this.trail[ci] = 0;
+        if (t === T_EMPTY) { this.trail[ci] = 0; this.mucus[ci] = 0; }
         if ((t === T_WALL || t === T_EMPTY) && this.occ[ci]) (kill || (kill = new Set())).add(ci);
       });
       if (kill) this.removeAgentsWhere((ci) => kill.has(ci));
+      if (t === T_EMPTY) this.mucusVersion++;
       this.sourcesDirty = true; this.version++; this.mapVersion++;
       if (t === T_WALL || t === T_EMPTY) this.wallVersion++;
       if (tubes && t === T_EMPTY) tubes.paintDisc(cx, cy, r, 0);   // cut tubes
     }
 
     clearSlime() {
-      this.n = 0; this.occ.fill(0); this.trail.fill(0); this.version++;
+      this.n = 0; this.occ.fill(0); this.trail.fill(0); this.version++; this.reserve = 0;
       if (this.tubes && this.model !== 'agents') this.tubes.clear();   // tubes are slime too
     }
 
     clearAll() {
       this.clearSlime();
-      this.type.fill(0); this.food.fill(0); this.chem.fill(0); this.open.fill(1);
+      this.type.fill(0); this.food.fill(0); this.chem.fill(0); this.open.fill(1); this.chemOpen.fill(1);
+      this.mucus.fill(0); this.mucusVersion++;
       this.t = 0; this.sourcesDirty = true; this.version++; this.mapVersion++; this.wallVersion++;
       if (this.tubes) {
         // tube mode starts like Tero's experiment: the whole dish covered by a lattice
@@ -231,8 +261,8 @@
     // Branch-free inner loops.
     // If `out` is given, it also writes out = f + cw*add + tw*add2, with walls set
     // to BLOCKED (fuses building the sensed field into the last pass).
-    diffuse(f, mix, keep, out, add, cw, add2, tw) {
-      const W = this.W, H = this.H, m = this.open, t = this.tmp, third = 1 / 3;
+    diffuse(f, mix, keep, out, add, cw, add2, tw, mask) {
+      const W = this.W, H = this.H, m = mask || this.open, t = this.tmp, third = 1 / 3;
       for (let y = 0; y < H; y++) {
         const r = y * W, e = r + W - 1;
         t[r] = (f[r] + f[r + 1]) * third * m[r];
@@ -269,6 +299,7 @@
       const cS = Math.cos(SA) * SO, sS = Math.sin(SA) * SO, cR = Math.cos(RA), sR = Math.sin(RA);
       const ax = this.ax, ay = this.ay, adx = this.dx, ady = this.dy, moved = this.moved;
       const occ = this.occ, type = this.type, trail = this.trail, food = this.food, sc = this.scent;
+      const bio = this.model === 'plasmodium', coh = bio ? p.cohesion : 0;
 
       for (let i = this.n - 1; i >= 0; i--) {
         const x = ax[i], y = ay[i];
@@ -294,6 +325,17 @@
         if (nx >= 0 && ny >= 0 && nx < W && ny < H) {
           ni = (ny | 0) * W + (nx | 0);
           if (type[ni] === T_WALL || (ni !== oi && occ[ni])) ni = -1;
+          else if (coh > 0 && ni !== oi) {
+            // keep contact with the rest of the body (the plasmodium is a single cell)
+            const nx0 = nx | 0, ny0 = ny | 0;
+            let c = 0;
+            for (let yy = ny0 - 1; yy <= ny0 + 1; yy++) {
+              if (yy < 0 || yy >= H) continue;
+              for (let xx = nx0 - 1; xx <= nx0 + 1; xx++)
+                if (xx >= 0 && xx < W) c += occ[yy * W + xx];
+            }
+            if (c - 1 < coh) ni = -1;   // minus the mover itself, which is adjacent
+          }
         }
         if (ni < 0) {
           const a = random() * TAU;
@@ -309,6 +351,7 @@
         const t = type[ni];
         if (t === T_POISON) { this.removeAgent(i); continue; }
         if (t === T_FOOD) {
+          if (bio) this.reserve += Math.min(food[ni], p.eat) * p.foodYield;
           const v = food[ni] - p.eat;
           if (v <= 0) { food[ni] = 0; type[ni] = T_EMPTY; this.sourcesDirty = true; this.mapVersion++; }
           else food[ni] = v;
@@ -338,20 +381,36 @@
 
     growShrink() {
       const p = this.p, W = this.W, H = this.H, chem = this.chem, occ = this.occ, type = this.type;
-      const tube = this.tube, feed = this.model === 'combined' ? p.tubeFeed : 0;
+      const tube = this.tube, feed = this.coupled ? p.tubeFeed : 0;
+      const mucus = this.mucus, bio = this.model === 'plasmodium', mg = bio ? p.mucusGrowth : 0;
+      if (bio) this.reserve -= p.metab * this.n * 4;   // growShrink runs every 4th step
+      // 0 while there is a reserve, rising to 1 as it is used up
+      const starving = bio ? Math.min(1, Math.max(0, -this.reserve) / (0.02 * this.n + 1)) : 0;
+      if (bio && this.reserve < 0) this.reserve = Math.max(this.reserve, -0.02 * this.n - 1);
       this.buildSat();
       const invFoodRef = 1 / (p.foodEmit * 4);
       for (let i = this.n - 1; i >= 0; i--) {
         const x = this.ax[i] | 0, y = this.ay[i] | 0;
         const cv = chem[y * W + x];
-        let fed = cv <= 0 ? 0 : Math.min(1, cv * invFoodRef);
+        // Jones: being near food (its scent) feeds. Plasmodium: only real contact with food
+        // does; a scent that diffuses under a barrier must not count as a meal
+        let fed = bio ? this.touchesFood(x, y) : cv <= 0 ? 0 : Math.min(1, cv * invFoodRef);
         const tf = tube[y * W + x] * feed;   // tubes carry nutrients from the food sources
         if (tf > fed) fed = tf > 1 ? 1 : tf;
 
-        if (this.count(x, y, 2) - 1 > p.crowd && random() < p.shrink) { this.removeAgent(i); continue; }
-        if (p.hunger > 0 && random() < p.hunger * (1 - fed)) { this.removeAgent(i); continue; }
+        // crowding kills in Jones' model; a single cell does not lose mass by being dense
+        if (!bio && this.count(x, y, 2) - 1 > p.crowd && random() < p.shrink) { this.die(i, bio); continue; }
+        // Jones: random death away from food. Plasmodium (mass budget): away from food the rear
+        // on old, slime-covered ground is resorbed and its mass returns to the reserve, from
+        // which the front grows, so the plasmodium migrates instead of thinning out
+        const pd = bio
+          ? (p.turnover * mucus[y * W + x] + p.starve * starving) * (1 - fed)
+          : p.hunger * (1 - fed);
+        if (pd > 0 && random() < pd) { this.die(i, bio); continue; }
 
-        if (!this.moved[i] || this.n >= p.maxAgents) continue;
+        if ((!bio && !this.moved[i]) || this.n >= p.maxAgents) continue;
+        if (bio && this.reserve < 1) continue;   // no material to grow
+        if (bio) { this.extend(x, y, fed, mg); continue; }
         const c9 = this.count(x, y, 4) - 1;
         if (c9 < 1 || c9 > 10) continue;
         if (random() >= p.growth + p.growthFood * fed) continue;
@@ -367,6 +426,66 @@
       }
     }
 
+    // Plasmodium growth: any agent on the edge of the body can extend it into the free
+    // neighbouring cell that attracts most (food scent, minus slime trail and repellents),
+    // paid from the shared reserve
+    extend(x, y, fed, mg) {
+      const p = this.p, W = this.W, H = this.H, occ = this.occ, type = this.type, sc = this.scent;
+      // mass that piles up in the reserve pushes out at the margin (protoplasm is conserved)
+      const pr = this.reserve > 0 ? p.pressure * Math.min(1, this.reserve / (0.05 * this.n + 10)) : 0;
+      if (random() >= p.growth + p.growthFood * fed + pr) return;
+      let best = -1, bv = -Infinity;
+      for (let d = 0; d < 8; d++) {
+        const nx = x + NB_DX[d], ny = y + NB_DY[d];
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const ni = ny * W + nx;
+        if (occ[ni] || type[ni] === T_WALL) continue;
+        const v = sc[ni] + random() * 2;   // a little noise breaks ties
+        if (v > bv) { bv = v; best = ni; }
+      }
+      if (best < 0) return;
+      if (mg > 0 && random() < mg * this.mucus[best]) return;   // explored ground is avoided
+      if (this.addAgent(best % W + 0.5, ((best / W) | 0) + 0.5)) this.reserve -= 1;
+    }
+
+    // Extracellular slime (Reid et al. 2012): the plasmodium coats the ground it covers and
+    // avoids coated ground when it explores. Inside the body the coat is uniform and has no
+    // gradient; at the front it points away from explored ground.
+    slimeTrail() {
+      const p = this.p, W = this.W, mucus = this.mucus, sc = this.scent, ax = this.ax, ay = this.ay;
+      const dep = p.mucusDep;
+      for (let i = 0; i < this.n; i++) {
+        const c = (ay[i] | 0) * W + (ax[i] | 0);
+        mucus[c] += dep * (1 - mucus[c]);
+      }
+      if ((this.t & 63) === 0) {   // slow fading, applied in batches
+        const k = Math.pow(0.5, 64 * this.secPerStep / (p.mucusHalfLife * 3600));
+        for (let c = 0; c < mucus.length; c++) mucus[c] *= k;
+        this.mucusVersion++;
+      }
+      // sensing is relative (Weber–Fechner): the plasmodium reacts to log concentration,
+      // so a strong source far away does not drown out everything else
+      const w = p.mucusW, cw = p.chemW, chem = this.chem, k = p.chemLog;
+      for (let c = 0; c < sc.length; c++) {
+        const v = chem[c];
+        const lg = v > 0 ? k * Math.log1p(v) : -k * Math.log1p(-v);
+        sc[c] += cw * (lg - v) - w * mucus[c];
+      }
+    }
+
+    touchesFood(x, y) {
+      const W = this.W, H = this.H, food = this.food;
+      for (let yy = Math.max(0, y - 2), y1 = Math.min(H - 1, y + 2); yy <= y1; yy++)
+        for (let xx = Math.max(0, x - 2), x1 = Math.min(W - 1, x + 2); xx <= x1; xx++)
+          if (food[yy * W + xx] > 0) return 1;
+      return 0;
+    }
+
+    die(i, bio) {
+      this.removeAgent(i);
+      if (bio) this.reserve += this.p.recycle;
+    }
+
     // rotation by matrices accumulates float error; keep direction vectors unit length
     renormalize() {
       const dx = this.dx, dy = this.dy;
@@ -379,17 +498,18 @@
       // decaying at the same half rate keeps its spatial range and strength unchanged.
       if ((this.t & 1) === 0) {
         this.emit();
-        this.diffuse(this.chem, 1, 1 - p.chemDecay);
+        this.diffuse(this.chem, 1, 1 - p.chemDecay, null, null, 0, null, 0, this.chemOpen);
       }
       if (tubesOnly) {
         this.tubes.update();
       } else {
-        const tw = this.model === 'combined' ? p.tubeW : 0;
+        const tw = this.coupled ? p.tubeW : 0;
         this.diffuse(this.trail, p.trailDiff, 1 - p.trailDecay, this.scent, this.chem, p.chemW, this.tube, tw);
+        if (this.model === 'plasmodium') this.slimeTrail();
         this.moveAgents();
         if (this.t % 4 === 0) this.growShrink();
         if (this.t % 256 === 0) this.renormalize();
-        if (this.model === 'combined' && this.tubes && this.t % p.tubeEvery === 0) this.tubes.update();
+        if (this.coupled && this.tubes && this.t % p.tubeEvery === 0) this.tubes.update();
       }
       this.t++;
       this.version++;
