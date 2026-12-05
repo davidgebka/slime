@@ -1,0 +1,164 @@
+# Wissenschaftliche Grundlagen
+
+Sammlung der Befunde und Quellen, auf denen die Simulation aufbaut. Sie ist auch als Grundlage
+für die grafische Gestaltung gedacht: Abschnitt 2 beschreibt, wie der echte Organismus aussieht
+und sich bewegt.
+
+Hinweis zur Belastbarkeit: Einzelne Zahlen stammen aus Zusammenfassungen und Kurzfassungen. Wo
+das so ist, steht „(laut Zusammenfassung)“ dabei. Vor einer genauen Eichung sollten sie im
+Original geprüft werden.
+
+## 1. Befunde
+
+### 1.1 Schleimspur als ausgelagertes Gedächtnis
+- Ein wanderndes Plasmodium hinterlässt eine Spur aus extrazellulärem Schleim und meidet beim
+  Erkunden Boden, der schon damit bedeckt ist.
+- Wahlversuch: 39 von 40 Plasmodien wählten den Arm ohne Schleim.
+- U-förmige Falle mit 2 % Glucose dahinter: 23 von 24 fanden heraus (96 %). Auf vorab mit
+  Schleim beschichtetem Boden waren es nur 8 von 24.
+- Quelle: Reid, Latty, Dussutour & Beekman 2012, *PNAS* 109(43):17490–17494.
+
+### 1.2 Peristaltik und Pendelströmung
+- Der Protoplasmastrom wird von Kontraktionswellen des Röhrennetzes angetrieben. Das Netz pumpt
+  wie ein Darm (Peristaltik).
+- Der Transport ist am größten, wenn die Wellenlänge etwa der Größe des Netzes entspricht. Über
+  zwei Größenordnungen der Organismusgröße passt sich die Wellenlänge an, die Periode steigt nur
+  mäßig.
+- Die Strömung kehrt rhythmisch um (Pendelströmung), mit einer Periode von etwa 1–2 Minuten.
+- Typische Röhrenradien liegen um 50 µm, die Fließgeschwindigkeit erreicht bis etwa 1 mm/s.
+- Quelle: Alim, Amselem, Peaudecerf, Brenner & Pringle 2013, *PNAS* 110(33):13306–13311.
+  Werte zu Radius und Geschwindigkeit aus der Übersicht von Alim 2018 (arXiv 1801.02464).
+
+### 1.3 Wanderungsgeschwindigkeit
+- Plasmodien wandern mit einigen Zentimetern pro Stunde.
+- In schmalen Bahnen steigt die Geschwindigkeit linear mit der Höhe des Plasmodiums, bis etwa
+  0,4 mm/s (laut Zusammenfassung).
+- Quellen: Übersichten unter PMC6817824 und PMC5904298, sowie Kuroda et al. 2011, *J Exp Biol*.
+
+### 1.4 Verzögerte Anpassung der Adern
+- Die Scherrate des Stroms beeinflusst den Aderradius, aber erst nach etwa 1–3 Minuten.
+- Die Scherrate allein erklärt nicht, ob eine Ader wächst oder schrumpft. Mitentscheidend sind
+  netzweite Größen wie der lokale Druck und der relative Widerstand einer Ader, weil das
+  Flüssigkeitsvolumen im ganzen Netz erhalten bleibt.
+- Es gibt Lawinen: Ganze Gruppen von Adern verschwinden auf einmal.
+- Quelle: Marbach, Ziethen, Bastin, Bäuerle & Alim 2023, *eLife* 12:e78100.
+
+### 1.5 Signal und Gedächtnis in den Röhrendicken
+- Ein örtlicher Nährstoffreiz verstärkt die Kontraktionen, beginnend an der Reizstelle.
+- Der Reiz setzt einen Stoff frei, der die Röhrenwand weicher macht. Der Strom trägt ihn
+  stromabwärts, die Röhren weiten sich, und die Rangfolge der Röhrendicken ordnet sich um.
+- Diese Prägung bleibt nach dem Reiz bestehen und wirkt wie ein Gedächtnis dafür, wo Futter war.
+- Der weichmachende Stoff selbst ist noch nicht identifiziert. Seine Eigenschaften wurden aus
+  Modellen erschlossen.
+- Quellen: Alim, Andrew, Pringle & Brenner 2017, *PNAS* 114(20):5136–5141; Kramar & Alim 2021,
+  *PNAS* 118(10):e2007815118.
+
+### 1.6 Nährstoffbilanz
+- Das Plasmodium wächst am dichtesten auf Futter mit etwa doppelt so viel Eiweiß wie
+  Kohlenhydraten (2:1).
+- Ab etwa 60 g/L Kohlenhydrat fällt das Wachstum stark ab (laut Zusammenfassung).
+- Vor mehreren Futterquellen unterschiedlicher Zusammensetzung wächst es auf diese so zu, dass
+  sich insgesamt eine günstige Mischung ergibt.
+- Quelle: Dussutour, Latty, Beekman & Simpson 2010, *PNAS* 107(10):4607–4611.
+
+### 1.7 Vorwegnahme periodischer Ereignisse
+- Drei Impulse ungünstiger Bedingungen (trocken und kühl) in festem Abstand führen dazu, dass
+  das Plasmodium sich danach zum erwarteten nächsten Zeitpunkt von selbst verlangsamt.
+- Beobachtet bei 60 Minuten Abstand, nicht bei 40 oder 80 Minuten (laut Abbildungstext).
+- Die Wandergeschwindigkeit sinkt bei trockener Luft.
+- Quelle: Saigusa, Tero, Nakagaki & Kuramoto 2008, *Phys. Rev. Lett.* 100:018101.
+
+### 1.8 Gewöhnung und Weitergabe
+- Wiederholter Kontakt mit Chinin oder Koffein: Das Plasmodium lernt, den Stoff zu ignorieren,
+  und reagiert wieder, wenn der Reiz eine Weile ausbleibt.
+- Die Gewöhnung ist stoffspezifisch: An Chinin gewöhnte Plasmodien meiden Koffein weiterhin, und
+  umgekehrt. Das spricht gegen bloße Ermüdung.
+- Mit Salz als Abschreckung: Ein gewöhntes Plasmodium gibt die Gewöhnung durch Verschmelzen an ein
+  ungewöhntes weiter. Die Verschmelzung muss eine Weile dauern.
+- Quellen: Boisseau, Vogel & Dussutour 2016, *Proc. R. Soc. B* 283:20160446; Vogel & Dussutour
+  2016, *Proc. R. Soc. B* 283:20162382.
+
+### 1.9 Stress und Entscheidungen
+- Untersucht wurde, wie Licht und Hunger die Wahl der besten von drei Futterquellen beeinflussen.
+  Vorhersage: Unter Stress wird schneller, aber ungenauer entschieden. Das gemessene Ergebnis ist
+  im Original zu prüfen.
+- Langsame Erkunder entscheiden genauer, schnelle sind im Vorteil, wenn es nur eine
+  Futterquelle gibt.
+- Quellen: Latty & Beekman 2011, *Proc. R. Soc. B* 278:539–545; Dussutour et al. 2019.
+
+### 1.10 Lebenszyklus
+- **Sklerotium:** Bei Trockenheit, Kälte oder Hunger (meist im Dunkeln) verhärtet das
+  Plasmodium zu einer ruhenden Kruste. Sie überdauert Jahre und wird mit Wasser wieder aktiv.
+- **Sporulation:** Nach mehreren Tagen Hunger (klassisch 4 Tage im Dunkeln) löst Licht die
+  unumkehrbare Bildung von Sporangien aus. Festgelegt ist das etwa 4 Stunden nach der
+  Belichtung.
+- Die Quellen sind uneins, ob Licht auch die Sklerotienbildung begünstigt. Die häufigere Angabe
+  lautet: Dunkelheit führt zum Sklerotium, Licht zu Sporangien.
+- Quellen: Daniel & Rusch 1962, *J Bacteriol*; Wikipedia „Physarum polycephalum“; Springer
+  Protocols 10.1007/978-1-0716-2172-1_3.
+
+### 1.11 Netzbewertung
+- Ein Netz wird nach drei Kennzahlen bewertet: Kosten (Gesamtlänge), Transport-Effizienz
+  (mittlerer kürzester Weg) und Ausfallsicherheit (Anteil der Verbindungen, die beim Ausfall
+  einer Kante erhalten bleiben).
+- Vergleichsgrößen sind der minimale Spannbaum (MST) und die Delaunay-Triangulierung.
+- Physarum und das Bahnnetz Tokio liegen bei ähnlichen Werten.
+- Im Modell führt größerer Fluss I₀ zu mehr Querverbindungen, größeres γ zu Netzen nahe am MST.
+- Quellen: Tero, Takagi, Saigusa, Ito, Bebber, Fricker, Yumiki, Kobayashi & Nakagaki 2010,
+  *Science* 327:439–442; Tero, Kobayashi & Nakagaki 2007, *J Theor Biol* 244:553–564.
+
+### 1.12 Klassiker, die schon umgesetzt sind
+- Nakagaki, Yamada & Tóth 2000, *Nature* 407:470 (Labyrinth)
+- Jones 2010, *Artificial Life* 16:127–153 (Agentenmodell)
+- Jones & Adamatzky (Voronoi-Diagramme durch Abstoßung)
+
+## 2. Aussehen und Bewegung (für die Gestaltung)
+
+- **Farbe:** Das echte Plasmodium ist kräftig gelb (Eidotter bis Zitronengelb), leicht
+  durchscheinend und glänzend feucht. Die Simulation nutzt bewusst ein gelbliches Grün.
+- **Gestalt:** Vorne ein fächerförmiger, dünner Saum aus Plasma, der sich aufbläht und
+  zurückzieht. Dahinter verästelte Adern, deren Durchmesser stark variiert (etwa 10–500 µm).
+  Dicke Hauptadern und feine Seitenadern, oft mit Schlaufen.
+- **Puls:** Alle Adern pulsieren rhythmisch (etwa 1–2 min). Eine Welle läuft über den Körper.
+- **Strömung:** In den Adern fließen Körnchen sichtbar hin und her und kehren regelmäßig die
+  Richtung um.
+- **Schleimspur:** Wo der Pilz war, bleibt eine matte, durchscheinende, leicht gelbliche Schicht
+  auf dem Agar zurück.
+- **Sklerotium:** Eine trockene, harte, orange-braune Kruste.
+- **Sporangien:** Kleine dunkle, oft schwarze Köpfchen auf Stielen, millimetergroß, in Gruppen.
+- **Umgebung im Labor:** Agar in einer Petrischale, Haferflocken als Futter, dunkle Umgebung
+  (Licht wirkt als Störung).
+- **Maßstäbe:** Eine Petrischale hat 9–14 cm Durchmesser. Die Front kommt einige cm pro Stunde
+  voran. Ein Experiment dauert Stunden bis Tage, deshalb ist Zeitraffer nötig.
+
+## 3. Umsetzungsplan
+
+1. Maßstab, Uhr, Schleimspur als Gedächtnis, Szenario U-Falle
+2. Puls und Pendelströmung, verzögerte Anpassung
+3. Massenbilanz, zwei Nährstoffe, Lebenszyklus
+4. Signal und Gedächtnis in den Röhren
+5. Laborpanel mit Messwerten und Netzkennzahlen
+6. Versuchs-Szenarien: Diät-Wahl, periodische Kälte, Gedächtnis, Licht-Risiko-Route, Gewöhnung
+
+Vereinfachung: Wir simulieren keine Kontinuumsmechanik (Gel-Sol, Calcium, Aktomyosin). Die
+Modelle sind phänomenologisch und an den Messwerten oben ausgerichtet.
+
+## 4. Quellen (Links)
+
+- Reid et al. 2012, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC3491460
+- Alim et al. 2013, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC3746869
+- Alim et al. 2017, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC5441820
+- Alim 2018, Übersicht „Fluid flows shaping organism morphology“: https://arxiv.org/abs/1801.02464
+- Kramar & Alim 2021, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC7958412
+- Marbach et al. 2023, eLife: https://elifesciences.org/articles/78100
+- Dussutour et al. 2010, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC2842061
+- Saigusa et al. 2008, PRL: https://eprints.lib.hokudai.ac.jp/repo/huscap/all/33004/PhysRevLett_100_018101.pdf
+- Boisseau et al. 2016, Proc. R. Soc. B: https://pmc.ncbi.nlm.nih.gov/articles/PMC4855389
+- Vogel & Dussutour 2016 (CNRS-Meldung): https://www.cnrs.fr/en/press/blob-can-learn-and-teach
+- Latty & Beekman 2011, Proc. R. Soc. B: https://pmc.ncbi.nlm.nih.gov/articles/PMC3025689
+- Tero et al. 2010, Science: https://pubmed.ncbi.nlm.nih.gov/20093467/
+- Tero et al. 2007, J Theor Biol: https://www.iasi.cnr.it/~vbonifaci/semcn/Tero2007.pdf
+- Daniel & Rusch 1962: https://pmc.ncbi.nlm.nih.gov/articles/PMC277720
+- Wanderung in Bahnen (PMC6817824): https://pmc.ncbi.nlm.nih.gov/articles/PMC6817824
+- Übersicht Physarum (PMC5904298): https://pmc.ncbi.nlm.nih.gov/articles/PMC5904298
+- Wikipedia: https://en.wikipedia.org/wiki/Physarum_polycephalum
