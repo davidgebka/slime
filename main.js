@@ -13,6 +13,8 @@
   const UI = window.PhysarumUI;
   const Themes = window.PhysarumThemes, { THEMES } = Themes;
   const Article = window.PhysarumArticle;
+  // numbers in the active theme's typesetting (the article theme writes 1,5 and 10 000)
+  const fmtNum = (v) => theme.decimal === ',' ? Article.num(v) : String(v);
   const TOOLS = C.tools;
   const MODEL_NOTES = Object.fromEntries(C.models.map((m) => [m.id, m.note]));
   const PRESETS = Object.fromEntries(C.presets.map((p) => [p.id, p.values]));
@@ -27,7 +29,7 @@
     painting: false, paintTool: null, last: null,
   };
 
-  let sim, renderer, uiReady = false;
+  let sim, renderer, figures, uiReady = false;
   // the theme was chosen in index.html before the first paint
   state.theme = THEMES[document.documentElement.dataset.theme] ? document.documentElement.dataset.theme : Themes.DEFAULT;
   let theme = THEMES[state.theme];
@@ -58,6 +60,7 @@
     const sc = SCENARIOS.find((x) => x.id === id) || SCENARIOS[0];
     state.scenario = sc.id; state.seed = seed;
     applyScenario(sim, sc, seed);
+    if (figures) { figures.setSim(sim, sc.model || state.model); figures.reset(); }
     const m = sc.model || state.model;
     if (uiReady) setModel(m); else { state.model = m; sim.setModel(m); }
     if (m === 'tubes') sim.tubes.resetLattice();
@@ -90,11 +93,12 @@
   // ---- UI building ------------------------------------------------------
   // the panel markup comes from ui.js (built at startup); here only the behaviour
   const paramEls = [];
-  let brushEl, speedEl;
+  let brushEl, speedEl, intervalEl;
   function buildUI() {
     $$('#tools button').forEach((b) => b.onclick = () => setTool(b.dataset.tool));
     $('#brush-slot').appendChild(brushEl = UI.slider(C.brush, () => state.brush, (v) => { state.brush = v; updateCursor(); }));
     $('#speed-slot').appendChild(speedEl = UI.slider(C.speed, () => state.speed, (v) => state.speed = v));
+    $('#interval-slot').appendChild(intervalEl = UI.slider(C.interval, () => figures.interval, (v) => figures.setSpacing(v)));
 
     const addParams = (defs, slot, after) => {
       for (const d of defs) {
@@ -133,7 +137,7 @@
     };
     $('#step').onclick = singleStep;
     $('#clear-slime').onclick = () => sim.clearSlime();
-    $('#clear-all').onclick = () => { sim.clearAll(); markArticle(); };
+    $('#clear-all').onclick = () => { sim.clearAll(); figures.reset(); markArticle(); };
 
     // panel buttons must not keep keyboard focus, or Space would also "click" them
     $$('#panel button').forEach((b) => b.addEventListener('click', () => b.blur()));
@@ -173,12 +177,24 @@
     $('#tube-reset').textContent = m === 'tubes' ? C.text.tubeLattice : C.text.tubeClear;
     $$('#tube-params .param').forEach((el) => { el.hidden = el.dataset.only === 'coupled' && !sim.coupled; });
     setTool(state.tool);
+    if (figures) figures.setModel(m);
+    syncOverlays();
     markArticle();
   }
   function setMode(m) {
     renderer.mode = m;
     $$('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    syncOverlays();
     markArticle();
+  }
+  // labels drawn on the figure (article theme): ink on the light schema, white on the dark views
+  function syncOverlays() {
+    if (!renderer) return;
+    $('#plate').dataset.ground = renderer.views[renderer.mode] === 'schema' ? 'light' : 'dark';
+    const north = $('#fig-north');
+    north.textContent = C.article.north;
+    north.hidden = state.scenario !== 'tokyo';
+    $('#fig-time').hidden = state.model !== 'plasmodium';
   }
 
   // ---- themes -------------------------------------------------------------
@@ -186,9 +202,12 @@
     theme = await Themes.activate(id);
     state.theme = document.documentElement.dataset.theme;
     renderer.views = theme.views;
+    renderer.darkfield = !!theme.darkfield;
     renderer.readColors(); readToolColors();
     UI.setNumberStyle(theme);
-    syncParams(); brushEl.sync(); speedEl.sync();
+    syncParams(); brushEl.sync(); speedEl.sync(); intervalEl.sync();
+    figures.place(theme.figures);
+    syncOverlays();
     syncThemeToggle();
     writeHash();
     fit(); updateCursor();
@@ -215,9 +234,9 @@
   function renderArticle() {
     const sc = SCENARIOS.find((x) => x.id === state.scenario);
     Article.render({
-      C, sc, model: state.model, view: renderer.mode, field: renderer.showField, seed: state.seed,
+      C, sc, model: state.model, view: renderer.mode, shader: renderer.views[renderer.mode], field: renderer.showField, seed: state.seed,
       W: sim.W, H: sim.H, present: presentCells(), secPerStep: sim.secPerStep, dishMM: sim.p.dishMM,
-      hash: location.hash,
+      hash: location.hash, scaleLabel: $('#scalebar span').textContent.replace(' ', '\u2009'),
       visible: { tubes: state.model !== 'agents', bio: state.model === 'plasmodium', agents: state.model !== 'tubes' },
     });
   }
@@ -299,7 +318,8 @@
     const pxPerMM = canvas.getBoundingClientRect().width / sim.W / sim.mmPerCell;
     const mm = pxPerMM * 10 > 30 ? 10 : 5;
     $('#scalebar i').style.width = (pxPerMM * mm).toFixed(1) + 'px';
-    $('#scalebar span').textContent = mm === 10 ? '1 cm' : '5 mm';
+    const label = mm === 10 ? '1 cm' : '5 mm';
+    if ($('#scalebar span').textContent !== label) { $('#scalebar span').textContent = label; markArticle(); }
     $('#sec-per-step').textContent = sim.secPerStep.toFixed(1) + ' s';
     $('#dish-mm').textContent = (sim.p.dishMM / 10).toFixed(0) + ' cm';
   }
@@ -319,6 +339,8 @@
       if (n) simMs = simMs * 0.9 + (performance.now() - t0) / n * 0.1;
     }
     renderer.draw();
+    figures.afterDraw();
+    figures.tick(now);
     if (articleDirty && theme.article) { articleDirty = false; renderArticle(); }
     frames++;
     if (now - lastT > 500) { fps = Math.round(frames * 1000 / (now - lastT)); frames = 0; lastT = now; }
@@ -332,6 +354,7 @@
       const t = bio ? `<b>${clock(sim.seconds)}</b><span class="opt"> · ${L.steps} <b>${pad(sim.t, 6)}</b></span>` : `${L.steps} <b>${pad(sim.t, 6)}</b>`;
       if (bio) updateScaleBar();
       if (theme.article) {
+        if (bio) $('#fig-time').innerHTML = `<i>t</i>\u2009=\u2009${Article.clock(sim.seconds)}`;
         $('#dataline').innerHTML = Article.dataline({
           C, model: sim.model, seconds: sim.seconds, t: sim.t, n: sim.n, running: state.running,
           sources: sim.tubes && sim.model !== 'agents' && sim.tubes.terminals.length ? `${sim.tubes.active}/${sim.tubes.terminals.length}` : '',
@@ -343,6 +366,7 @@
   }
 
   UI.buildPanel($('#panel'), C, SCENARIOS);
+  UI.buildFigures($('#fig-extra'), C);
   try {
     renderer = new Renderer(canvas);
   } catch (err) {
@@ -350,9 +374,15 @@
     throw err;
   }
   renderer.views = theme.views;
+  renderer.darkfield = !!theme.darkfield;
   UI.setNumberStyle(theme);
+  figures = window.PhysarumFigures.create({
+    C, glCanvas: canvas, num: (v) => fmtNum(v), clock: Article.clock,
+    isLight: () => renderer.views[renderer.mode] === 'schema',   // snapshot labels: ink on the light schema
+  });
+  figures.place(theme.figures);
   readToolColors();
-  window.app = { get sim() { return sim; }, get renderer() { return renderer; }, init };
+  window.app = { get sim() { return sim; }, get renderer() { return renderer; }, get figures() { return figures; }, init };
   scenarioFromHash();
   init(false);
   buildUI();

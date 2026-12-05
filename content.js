@@ -10,6 +10,7 @@
     sections: {
       scenario: 'Szenario', model: 'Modell', tools: 'Werkzeug', view: 'Ansicht',
       sim: 'Simulation', tubes: 'Röhren', bio: 'Biologie', agents: 'Verhalten', grid: 'Raster',
+      analysis: 'Auswertung',
     },
 
     // color: CSS variable of the active theme
@@ -86,6 +87,7 @@
     },
     brush: { label: 'Pinsel', min: 1, max: 40, step: 1 },
     speed: { label: 'Tempo', min: 1, max: 8, step: 1, unit: '×' },
+    interval: { label: 'Bildabstand', min: 100, max: 4000, step: 100, unit: 'Schritte' },
 
     // scenario notes (scenarios.js keeps its own lowercase text as fallback)
     scenarios: {
@@ -108,6 +110,7 @@
       secPerStep: '1 Schritt ≈', dish: 'Schale',
       gridNote: 'Pixel pro Zelle · Ändern setzt das Feld neu auf',
       play: 'Pause / Start', settings: 'Einstellungen',
+      record: 'Zeitreihe aufnehmen', recording: 'Aufnahme', rerecord: 'Neu aufnehmen',
     },
 
     // keyboard help: [keys, label]; a key pair is a range
@@ -183,10 +186,12 @@
         tubes: 'Röhrenmodell nach Tero et al.[[tero2007]]: Auf einem Gitter fließt Protoplasma nach den Kirchhoffschen Regeln zwischen den Futterquellen. Die Leitfähigkeit einer Röhre wächst mit dem Fluss durch sie (Exponent *μ*) und zerfällt sonst (Rate *γ*); der Gesamtfluss ist *I*₀.{{fn:pheno}}',
         combined: 'Kopplung beider Modelle: Agenten erkunden die Fläche,[[jones2010]] das Röhrennetz optimiert den Transport zwischen den erreichten Quellen[[tero2007]] und lenkt die Agenten zurück auf die Röhren.{{fn:pheno}}',
       },
+      // what each view shows, per shader
       views: {
         pixel: 'Rohdaten, jede Zelle einzeln',
-        body: 'geglättete Dichte des Körpers',
-        gloss: 'beleuchtetes Höhenfeld aus der Körperdichte',
+        body: 'Dunkelfeld-Darstellung der geglätteten Körperdichte',
+        gloss: 'Dunkelfeld-Darstellung, beleuchtetes Höhenfeld aus der Körperdichte',
+        schema: 'Schema: Körperdichte als Raster, Röhren als Linien',
       },
       // what the legend says for each kind of cell present in the dish
       legend: {
@@ -194,7 +199,30 @@
         repel: 'blau: Abstoßer (wirkt wie Licht)', poison: 'rot: Gift', mucus: 'matter Schleier: Schleimspur',
         field: 'Hof: Duftfeld',
       },
-      scale: { calibrated: 'Maßstabsbalken: 1 cm.', none: 'Ohne physikalischen Maßstab; Zeit in Simulationsschritten.' },
+      legendSchema: {
+        slime: 'Rasterfläche: Plasmodium', tubes: 'schwarze Linien: Röhren', food: 'schwarze Scheiben: Futter',
+        wall: 'schraffiert: Barriere', repel: 'blau gestrichelt: Abstoßer (wirkt wie Licht)', poison: 'rot umrandet: Gift',
+        mucus: 'grauer Ton: Schleimspur', field: 'Höhenlinien: Duftfeld, eine Linie je Verdopplung',
+      },
+      north: 'N',
+      figures: {
+        seriesTitle: 'Zeitreihe',
+        seriesEmpty: 'Noch keine Aufnahme. „Zeitreihe aufnehmen“ (Methoden, Auswertung) hält sechs Bilder in festem Abstand fest.',
+        seriesText: 'Zustand nach {times}. Darstellung wie in Abb. 1.',
+        chartTitle: 'Verlauf der Messgrößen',
+        chartSample: 'Abtastung alle {n} Schritte.',
+        chartTimeH: 'Zeit in Stunden (Modell Plasmodium, geeicht).',
+        chartTimeSteps: 'Zeit in Simulationsschritten.',
+        chartEmpty: 'Noch keine Messwerte.',
+        series: {
+          body: 'Größe des Zellkörpers (belegte Zellen)', agents: 'Anzahl der Agenten',
+          sources: 'Futterquellen im Netz', reserve: 'Massevorrat (in Zellen)',
+        },
+        short: { body: 'Zellkörper', agents: 'Agenten', sources: 'Quellen', reserve: 'Vorrat' },
+        axis: { hours: 'Zeit (h)', steps: 'Schritte' },
+        table: 'Daten als Tabelle', csv: 'CSV herunterladen', time: 'Zeit', step: 'Schritt',
+      },
+      scale: { calibrated: 'Maßstabsbalken: {len}.', none: 'Ohne physikalischen Maßstab; Zeit in Simulationsschritten.' },
       tables: {
         agents: 'Parameter des Agentenmodells[[jones2010]]',
         tubes: 'Parameter des Röhrenmodells[[tero2007]]',

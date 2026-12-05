@@ -128,6 +128,13 @@
     ${table('agents')}<div id="params" class="ptable"></div>
   </section>
 
+  <section id="analysis-section">
+    <h2>${esc(S.analysis)}</h2>
+    <button class="series-rec wide"></button>
+    <div id="interval-slot"></div>
+    <div id="extra-slot"></div>
+  </section>
+
   <section id="grid-section">
     <h2>${esc(S.grid)}</h2>
     <div class="seg" id="scale">${C.scales.map((s) => `<button data-scale="${s}">${s}px</button>`).join('')}</div>
@@ -135,6 +142,22 @@
   </section>
 
   <footer class="dim small"><span class="article-only">${esc(AL.keys)}: </span>${keyHelp(C.keys)}</footer>`;
+  }
+
+  // time series and chart (figures.js); each theme decides where they sit
+  function buildFigures(root, C) {
+    const F = C.article.figures;
+    root.innerHTML = `
+  <figure id="fig-series">
+    <div class="series-head"><button class="series-rec"></button></div>
+    <div class="series-grid"></div>
+    <figcaption></figcaption>
+  </figure>
+  <figure id="fig-chart">
+    <div class="chart-wrap"><canvas class="chart" role="img" aria-label="${esc(F.chartTitle)}"></canvas><div class="chart-tip" hidden></div></div>
+    <figcaption></figcaption>
+    <details class="chart-table"><summary>${esc(F.table)}</summary><div class="tbl"></div><button class="csv">${esc(F.csv)}</button></details>
+  </figure>`;
   }
 
   // the play / pause buttons: icon and label follow the state
@@ -149,5 +172,5 @@
     }
   }
 
-  global.PhysarumUI = { buildPanel, slider, formatValue, setPlaying, setNumberStyle };
+  global.PhysarumUI = { buildPanel, buildFigures, slider, formatValue, setPlaying, setNumberStyle };
 })(window);

@@ -96,14 +96,17 @@
     // the order below is the reading order: it decides the numbering
     set('#article-abstract', `<h2>${esc(L.abstract)}</h2><p>${notes.text(sa.abstract)}</p>`);
 
-    const leg = A.legend, p = ctx.present, items = [leg.slime];
+    // the colour key follows what is in the dish and how the view draws it
+    const shader = ctx.shader || ctx.view, schema = shader === 'schema';
+    const leg = schema ? A.legendSchema : A.legend, p = ctx.present, items = [leg.slime];
+    if (schema && ctx.model !== 'agents') items.push(leg.tubes);
     if (ctx.model === 'plasmodium') items.push(leg.mucus);
     for (const k of ['food', 'wall', 'repel', 'poison']) if (p[k]) items.push(leg[k]);
     if (ctx.field && (p.food || p.repel)) items.push(leg.field);
     const calibrated = ctx.model === 'plasmodium';
     set('#fig-caption', `<b class="fig-label">${esc(L.fig)} 1 | ${notes.text(sa.caption)}.</b> ` +
-      `${esc(cap(items.join('; ')))}. ${esc(cap(A.views[ctx.view]))}. ` +
-      `${esc(calibrated ? A.scale.calibrated : A.scale.none)}`);
+      `${esc(cap(items.join('; ')))}. ${esc(cap(A.views[shader]))}. ` +
+      `${esc(calibrated ? A.scale.calibrated.replace('{len}', ctx.scaleLabel || '1\u2009cm') : A.scale.none)}`);
 
     set('#model-text', notes.text(A.models[ctx.model] || ''));
     document.querySelectorAll('.tcap[data-group]').forEach((el) => {

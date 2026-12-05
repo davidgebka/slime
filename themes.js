@@ -10,12 +10,16 @@
       label: 'Labor',
       views: { pixel: 'pixel', body: 'body', gloss: 'gloss' },  // view → shader in render.js
       decimal: '.',
+      figures: 'panel',
     },
     paper: {
       label: 'Artikel',
-      views: { pixel: 'pixel', body: 'body', gloss: 'gloss' },
+      // Pixel becomes a line drawing, Körper and Glanz become dark-field photographs
+      views: { pixel: 'schema', body: 'body', gloss: 'gloss' },
+      darkfield: true,
       decimal: ',',
-      article: true,
+      article: true,      // title, captions, references (article.js)
+      figures: 'article', // time series and chart sit below the article, not in the panel
     },
   };
   const DEFAULT = 'lab';
