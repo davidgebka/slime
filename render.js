@@ -62,6 +62,10 @@ float wave(vec2 uv) {
   return uWaveAmp * sin(uWavePh - dot(uv * uSim - uWave.xy, uWave.zw));
 }
 uniform vec3 cSlime, cFood, cPoison, cRepel, cWall, cWallEdge;
+// theme: ground of the dark views, paper and ink of the schema, dark-field finish (vignette, grain)
+uniform vec3 cGround, cPaper, cInk;
+uniform int uDark;
+uniform float uDpr;
 
 const int T_WALL = 1, T_FOOD = 2, T_POISON = 3, T_REPEL = 4;
 
@@ -86,7 +90,7 @@ float bilin(sampler2D t, vec2 uv) {
 // plasmodium leaves behind (Reid et al. 2012)
 vec3 halo(vec2 uv) {
   float m = texture(uMucus, uv).r;
-  vec3 g = cSlime * vec3(0.42, 0.40, 0.22) * m * 0.32;
+  vec3 g = cGround + cSlime * vec3(0.42, 0.40, 0.22) * m * 0.32;
   if (uField < 0.5) return g;
   float v = bilin(uChem, uv) * uFieldRef;
   return g + (v > 0.0 ? cFood * min(1.0, v) * 0.10 : cRepel * min(1.0, -v) * 0.12);
@@ -282,14 +286,92 @@ vec3 glossMode(vec2 uv) {
   return col;
 }
 
+// ---------------------------------------------------------------- schema
+// a line drawing in ink on paper, like a schematic figure: halftone body with an ink outline,
+// tubes as ink lines (width follows conductivity), scent field as contour lines, hatched walls
+vec3 schemaMode(vec2 uv) {
+  vec2 sp = gl_FragCoord.xy / uDpr;            // CSS pixels: patterns keep their size on any screen
+  vec4 B = texture(uBlur, uv);                 // r slime · g food(+)/poison(-) · b wall · a repellent
+  vec3 col = cPaper;
+
+  // the matte film of slime left behind: a light grey tone
+  float mu = texture(uMucus, uv).r;
+  col = mix(col, mix(cPaper, cInk, 0.13), smoothstep(0.05, 0.6, mu));
+
+  // scent field: contour lines, one per doubling of the concentration
+  if (uField > 0.5) {
+    float v = bilin(uChem, uv) * uFieldRef, a = abs(v);
+    if (a > 0.003) {
+      float L = log2(a), w = fwidth(L);
+      float d = abs(fract(L + 0.5) - 0.5);
+      float line = (1.0 - smoothstep(0.5 * w, 1.5 * w, d)) * (1.0 - smoothstep(0.25, 0.5, w));
+      col = mix(col, v > 0.0 ? vec3(0.42, 0.53, 0.68) : cRepel, line * 0.5);
+    }
+  }
+
+  // repellent (light): pale fill, dashed outline
+  {
+    float r = B.a, aa = fwidth(r) + 1e-4;
+    col = mix(col, mix(cPaper, cRepel, 0.16), smoothstep(0.3 - aa, 0.3 + aa, r));
+    float edge = 1.0 - smoothstep(0.0, 1.5 * aa, abs(r - 0.3));
+    float dash = step(0.5, fract((sp.x + sp.y) / 9.0));
+    col = mix(col, cRepel, edge * dash);
+  }
+
+  // slime body: halftone dots whose size follows the density, ink outline at the surface
+  float sd = B.r, saa = fwidth(sd) + 1e-4;
+  float body = smoothstep(TH - saa, TH + saa, sd);
+  if (body > 0.0) {
+    float dens = clamp((sd - TH) / 0.5, 0.0, 1.0);
+    vec2 f = fract(sp / 3.0) - 0.5;
+    float rad = 0.12 + 0.36 * sqrt(dens);
+    float dotm = 1.0 - smoothstep(rad - 0.12, rad + 0.12, length(f));
+    col = mix(col, mix(cPaper, cInk, 0.75), dotm * body);
+  }
+  col = mix(col, cInk, 1.0 - smoothstep(0.0, 1.4 * saa, abs(sd - TH)));
+
+  // tubes: ink lines; thicker tubes cover more cells and so draw wider.
+  // The tube field lives on a lattice: average over 3×3 cells so a tube draws as one line.
+  float tb = 0.0;
+  vec2 e1 = 1.0 / uSim;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) tb += bilin(uTube, uv + vec2(i, j) * e1);
+  tb *= min(1.0, uTubeVis) / 9.0;
+  float taa = fwidth(tb) + 1e-4;
+  col = mix(col, cInk, smoothstep(0.35 - taa, 0.35 + taa, tb));
+
+  // walls: diagonal hatching inside an ink outline
+  {
+    float wb = B.b, aa = fwidth(wb) + 1e-4;
+    float cov = smoothstep(0.38 - aa, 0.38 + aa, wb);
+    float hx = abs(fract((sp.x + sp.y) / 6.0) - 0.5);
+    col = mix(col, mix(cPaper, cInk, (1.0 - smoothstep(0.14, 0.24, hx)) * 0.85), cov);
+    col = mix(col, cInk, 1.0 - smoothstep(0.0, 1.5 * aa, abs(wb - 0.38)));
+  }
+
+  // food: ink disc · poison: red outline with a pale fill
+  {
+    float v = (B.g - 0.5) * 2.0, aa = fwidth(v) + 1e-4;
+    col = mix(col, cInk, smoothstep(0.22 - aa, 0.22 + aa, v));
+    col = mix(col, mix(cPaper, cPoison, 0.2), smoothstep(0.22 - aa, 0.22 + aa, -v));
+    col = mix(col, cPoison, 1.0 - smoothstep(0.0, 1.5 * aa, abs(-v - 0.22)));
+  }
+  return col;
+}
+
 void main() {
-  vec3 c = uMode == 0 ? pixelMode(vUv) : (uMode == 1 ? bodyMode(vUv) : glossMode(vUv));
+  vec3 c = uMode == 0 ? pixelMode(vUv) : uMode == 1 ? bodyMode(vUv) : uMode == 2 ? glossMode(vUv) : schemaMode(vUv);
+  if (uDark == 1 && uMode != 3) {
+    // dark-field photograph: darker corners, fine static grain
+    vec2 q = vUv - 0.5;
+    c *= 1.0 - 0.32 * smoothstep(0.2, 0.75, length(q * vec2(1.0, uSim.y / uSim.x)) );
+    c += (hash(floor(gl_FragCoord.xy / uDpr)) - 0.5) * 0.03;
+  }
   o = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const MODES = { pixel: 0, body: 1, gloss: 2 };
+  const MODES = { pixel: 0, body: 1, gloss: 2, schema: 3 };
 
   class Renderer {
     constructor(canvas) {
@@ -305,6 +387,8 @@ void main() {
         if (this.sim) this.setSim(this.sim);
       });
       this.mode = 'pixel';
+      this.views = { pixel: 'pixel', body: 'body', gloss: 'gloss' };  // view → shader, set by the theme
+      this.darkfield = false;  // theme: dark-field finish of the dark views
       this.showField = true;
       this.sim = null;
       this.t0 = performance.now();
@@ -339,10 +423,13 @@ void main() {
       return { p, u };
     }
 
+    // colours come from the active theme's CSS variables; a theme may leave out the ones it never uses
     readColors() {
+      const col = (name, fallback) => { const v = css(name); return hex(/^#[0-9a-f]{6}$/i.test(v) ? v : fallback); };
       this.c = {
-        cSlime: hex(css('--slime')), cFood: hex(css('--food')), cPoison: hex(css('--poison')),
-        cRepel: hex(css('--repel')), cWall: hex(css('--wall')), cWallEdge: hex(css('--wall-edge')),
+        cSlime: col('--slime', '#c8f26a'), cFood: col('--food', '#f2eee3'), cPoison: col('--poison', '#ff5c5c'),
+        cRepel: col('--repel', '#6aa6d8'), cWall: col('--wall', '#2c3036'), cWallEdge: col('--wall-edge', '#474e57'),
+        cGround: col('--ground', '#000000'), cPaper: col('--paper', '#ffffff'), cInk: col('--ink', '#1b1b1b'),
       };
     }
 
@@ -445,7 +532,7 @@ void main() {
     draw() {
       if (this.lost) return;
       const gl = this.gl, s = this.sim, W = s.W, H = s.H, T = this.tex;
-      const mode = MODES[this.mode];
+      const mode = MODES[this.views[this.mode]];
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.bindVertexArray(this.vao);
       // upload only when the simulation changed since the last frame
@@ -493,6 +580,8 @@ void main() {
       this.visibility(P);
       gl.uniform2f(P.u.uSim, W, H);
       gl.uniform1i(P.u.uMode, mode);
+      gl.uniform1i(P.u.uDark, this.darkfield ? 1 : 0);
+      gl.uniform1f(P.u.uDpr, Math.max(1, this.canvas.width / Math.max(1, this.canvas.clientWidth)));
       gl.uniform1f(P.u.uField, this.showField ? 1 : 0);
       gl.uniform1f(P.u.uFieldRef, 1 / (s.p.foodEmit * 6));
       gl.uniform1f(P.u.uTime, (performance.now() - this.t0) / 1000);

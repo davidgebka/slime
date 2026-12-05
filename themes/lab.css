@@ -1,3 +1,4 @@
+/* Lab theme: black terminal look. Structure-independent rules live in base.css. */
 :root {
   --bg: #000000;
   --panel: #050605;
@@ -17,8 +18,6 @@
   --font: "JetBrains Mono", "IBM Plex Mono", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }
 
-* { box-sizing: border-box; }
-
 html, body {
   margin: 0; height: 100%;
   background: var(--bg);
@@ -31,6 +30,11 @@ html, body {
 
 body { display: flex; }
 
+/* article elements belong to the paper theme; the figure wrappers drop out of the layout */
+.article-only { display: none !important; }
+.param .tsym { display: none; }
+#fig-main, #plate { display: contents; }
+
 #stage {
   position: relative;
   overflow: hidden;
@@ -40,20 +44,11 @@ body { display: flex; }
 }
 
 #view {
-  display: block;
   image-rendering: pixelated;
   cursor: none;
-  touch-action: none;   /* a finger paints instead of scrolling the page */
 }
 
-#cursor {
-  position: fixed; z-index: 10;
-  border: 1px solid; border-radius: 50%;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  opacity: 0.75;
-}
-#cursor[hidden] { display: none; }
+#cursor { opacity: 0.75; }
 
 .error { color: var(--poison); text-transform: uppercase; letter-spacing: 0.12em; }
 
@@ -85,17 +80,28 @@ body { display: flex; }
   scrollbar-color: var(--line-hi) transparent;
 }
 
+#panel header { position: relative; }
+.theme-toggle { position: absolute; right: 0; top: 0; padding: 3px 6px; }
+
 header h1 {
   margin: 0;
   font-size: 15px; font-weight: normal;
   letter-spacing: 0.3em;
   color: var(--slime);
 }
-.blink { animation: blink 1.1s steps(1) infinite; }
+header h1 { text-transform: uppercase; }
+header h1::after { content: "_"; animation: blink 1.1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
 p { margin: 2px 0 0; }
 .dim { color: var(--text-dim); }
+.note { text-transform: lowercase; }
+
+/* icons are drawn by the theme */
+.ico-pause::before { content: "❚❚"; }
+.ico-play::before { content: "▶"; }
+.ico-menu::before { content: "☰"; }
+.ico-reroll::before { content: "⟳"; }
 .small { font-size: 10px; }
 
 section {
@@ -131,7 +137,6 @@ kbd {
 }
 
 button.wide { width: 100%; justify-content: center; }
-section[hidden], .param[hidden] { display: none; }
 #model-note { margin-top: 8px; min-height: 2.6em; }
 #scenario-note { margin: 8px 0 4px; min-height: 3.9em; }
 
@@ -218,6 +223,7 @@ footer kbd { margin: 0; color: var(--text); }
   header { display: flex; align-items: center; gap: 10px; }
   header h1 { font-size: 12px; letter-spacing: 0.24em; flex: 1; }
   header p { display: none; }
+  .theme-toggle { position: static; min-height: 32px; }
   .mbar { display: flex; gap: 6px; }
   .mbar button { min-width: 40px; min-height: 32px; justify-content: center; font-size: 12px; }
   #panel:not(.open) section, #panel:not(.open) footer { display: none; }
@@ -234,3 +240,35 @@ footer kbd { margin: 0; color: var(--text); }
   input[type=range]::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -6px; }
   input[type=range]::-moz-range-thumb { width: 12px; height: 12px; }
 }
+
+/* ---- analysis: time series and chart in the panel ------------------------ */
+#extra-slot figure { margin: 12px 0 0; }
+#extra-slot figcaption { margin-top: 6px; font-size: 10px; color: var(--text-dim); text-transform: lowercase; }
+#extra-slot figcaption b { font-weight: normal; color: var(--text); }
+.series-head { display: none; }
+.series-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.series-empty { grid-column: 1 / -1; margin: 0; }
+.shot { position: relative; line-height: 0; }
+.shot img { width: 100%; height: auto; display: block; }
+.shot-letter, .shot-time { position: absolute; top: 3px; font-size: 9px; line-height: 1; color: var(--text-hi); }
+.shot-letter { left: 4px; }
+.shot.light .shot-letter, .shot.light .shot-time { color: #111; }
+.shot-time { display: none; }   /* too small here: the caption lists the times */
+#fig-chart {
+  --chart-ink: #8d9684; --chart-muted: #4c5347; --chart-line: #c8f26a;
+  --chart-font: 9px "JetBrains Mono", "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --chart-panel: 54;
+}
+.chart-wrap { position: relative; }
+.chart-tip {
+  position: absolute; z-index: 2; pointer-events: none;
+  background: var(--panel); border: 1px solid var(--line-hi); padding: 4px 6px;
+  font-size: 10px; line-height: 1.4; color: var(--text-hi); white-space: nowrap;
+}
+.chart-table { margin-top: 6px; font-size: 10px; }
+.chart-table summary { cursor: pointer; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-dim); }
+.chart-table table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.chart-table th, .chart-table td { text-align: right; padding: 1px 3px; font-weight: normal; }
+.chart-table th { color: var(--text-dim); border-bottom: 1px solid var(--line-hi); }
+.chart-table .csv { margin-top: 4px; }
+#interval-slot .param { margin-top: 8px; }

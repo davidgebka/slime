@@ -34,6 +34,21 @@ mit demselben Seed neu und behält die eigenen Einstellungen.
 - **Glanz** – beleuchtete, nasse Oberfläche: Höhenfeld aus dem Körper, Normalen, Glanzlicht,
   Fresnel-Reflexion, Transluzenz, langsam treibende Körnung und Pulsieren
 
+## Darstellungen
+- **Labor** – dunkle Terminal-Optik, Bedienfeld rechts
+- **Artikel** – gesetzt wie ein Forschungsartikel in einer Fachzeitschrift: Titel, Zusammenfassung,
+  Abbildung mit Legende („Abb. 1 |“), Methoden mit Parametertabellen, nummerierte Zitate,
+  Literaturverzeichnis und Anmerkungen. Die Texte stehen in `content.js`, Quellen in SCIENCE.md.
+  Körper und Glanz erscheinen als Dunkelfeld-Aufnahme (dunkler Agar, gelber Pilz), Pixel als
+  Schema in Tusche (Raster, Röhren als Linien, Duftfeld als Höhenlinien, schraffierte Wände).
+
+Unter **Auswertung** nimmt „Zeitreihe aufnehmen“ sechs Bilder in festem Abstand auf (Abb. 2), und
+der Verlauf von Körpergröße, erreichten Futterquellen und Massevorrat wird laufend gezeichnet
+(Abb. 3, mit Tabelle und CSV-Export). Aufbau und Konventionen: [THEMES.md](THEMES.md).
+
+Umschalten mit `P` oder dem Knopf oben. Die Wahl wird gespeichert und steht in der Adresse
+(`index.html#tokyo-1234~paper`).
+
 ## Bedienung
 | Taste | Funktion |
 |---|---|
@@ -47,6 +62,7 @@ mit demselben Seed neu und behält die eigenen Einstellungen.
 | `F` | Duftfeld ein/aus |
 | `C` | Pilz entfernen |
 | `N` | Szenario neu würfeln |
+| `P` | Darstellung wechseln (Labor ↔ Artikel) |
 
 ## Tests
 `node test/run.js` – Verhaltenstests für Agenten, Röhrennetz und Szenarien (ohne Abhängigkeiten).
@@ -56,6 +72,13 @@ Auswertungs-Skripte für längere Versuchsreihen liegen in `tools/` (siehe [ROAD
 - `sim.js` – Simulation (ohne DOM, auch in Node testbar)
 - `tubes.js` – Röhrennetz: Gitter, PCG-Löser, Röhrenanpassung, Kopplung
 - `scenarios.js` – Szenarien (Labyrinth, Tokio, Voronoi …) mit Seed
-- `render.js` – WebGL2-Darstellung (Shader für alle drei Ansichten)
-- `main.js` – Oberfläche, Eingabe, Hauptschleife
-- `style.css` – Farben (CSS-Variablen) und Layout
+- `render.js` – WebGL2-Darstellung (Shader für Pixel, Körper, Glanz und Schema)
+- `content.js` – alle Texte und Bedienelemente (Beschriftung, Symbol, Einheit getrennt)
+- `ui.js` – baut das Bedienfeld aus `content.js` als neutrales Markup
+- `article.js` – Artikel-Darstellung: Titel, Zusammenfassung, Legende, Zitate, Literatur, Anmerkungen
+- `figures.js` – Zeitreihe (Abb. 2) und Verlauf der Messgrößen (Abb. 3) für beide Darstellungen
+- `themes.js` – Liste der Darstellungen: Stylesheet und welcher Shader zu welcher Ansicht gehört
+- `main.js` – Zustand, Eingabe, Hauptschleife
+- `base.css` – Regeln, die jede Darstellung braucht
+- `themes/lab.css` – Darstellung „Labor“: Farben (CSS-Variablen), Schrift, Layout, Symbole
+- `themes/paper.css` – Darstellung „Artikel“

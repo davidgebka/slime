@@ -1,0 +1,16 @@
+/* Rules every theme relies on: hiding, the paint cursor, touch handling of the canvas.
+   Colours, typography and layout belong to the theme (themes/*.css). */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+#view {
+  display: block;
+  touch-action: none;   /* a finger paints instead of scrolling the page */
+}
+
+#cursor {
+  position: fixed; z-index: 10;
+  border: 1px solid; border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}

@@ -1,118 +1,65 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-theme="lab">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PHYSARUM – Schleimpilz-Simulation</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="themes/lab.css" id="theme-lab">
+<link rel="stylesheet" href="themes/paper.css" id="theme-paper">
+<script>
+  // choose the theme before the first paint: address (#dish-12~paper) > last choice > lab
+  (function () {
+    var m = /~([a-z]+)$/.exec(location.hash), t = m ? m[1] : null;
+    try { t = t || localStorage.getItem('physarum.theme'); } catch (e) {}
+    if (!document.getElementById('theme-' + t)) t = 'lab';
+    document.documentElement.setAttribute('data-theme', t);
+    var links = document.querySelectorAll('link[id^="theme-"]');
+    for (var i = 0; i < links.length; i++) links[i].disabled = links[i].id !== 'theme-' + t;
+  })();
+</script>
 </head>
 <body>
-<main id="stage">
-  <canvas id="view"></canvas>
-  <div id="status"></div>
-  <div id="hint"></div>
-  <div id="scalebar" hidden><i></i><span>1 cm</span></div>
-</main>
+<header id="article-head" class="article-only">
+  <div class="article-bar"><button class="theme-toggle"><span class="label"></span><kbd>P</kbd></button></div>
+  <p class="kicker"></p>
+  <h1 class="title"></h1>
+  <p class="meta"></p>
+</header>
+
+<figure id="fig-main">
+  <main id="stage">
+    <div id="plate">
+      <canvas id="view"></canvas>
+      <div id="scalebar" hidden><i></i><span>1 cm</span></div>
+      <span id="fig-letter" class="article-only">a</span>
+      <div class="fig-tr article-only"><span id="fig-time"></span><span id="fig-north" hidden></span></div>
+    </div>
+    <div id="status"></div>
+    <div id="hint"></div>
+  </main>
+  <p id="dataline" class="article-only"></p>
+  <figcaption id="fig-caption" class="article-only"></figcaption>
+</figure>
 <div id="cursor" hidden></div>
 
-<aside id="panel">
-  <header>
-    <h1>PHYSARUM<span class="blink">_</span></h1>
-    <p class="dim">schleimpilz-simulation · v0.1</p>
-    <div class="mbar">
-      <button id="m-play" aria-label="Pause / Start">❚❚</button>
-      <button id="panel-toggle" aria-label="Einstellungen" aria-expanded="false">☰</button>
-    </div>
-  </header>
+<section id="article-abstract" class="article-only"></section>
 
-  <section>
-    <h2>Szenario</h2>
-    <div id="scenarios" class="grid2"></div>
-    <p class="dim small" id="scenario-note"></p>
-    <p class="dim small">seed <b id="seed"></b></p>
-  </section>
+<aside id="panel"></aside>
 
-  <section>
-    <h2>Modell</h2>
-    <div class="grid2" id="model">
-      <button data-model="plasmodium">Plasmodium</button>
-      <button data-model="agents">Agenten</button>
-      <button data-model="tubes">Röhren</button>
-      <button data-model="combined">Kombi</button>
-    </div>
-    <p class="dim small" id="model-note"></p>
-  </section>
+<section id="fig-extra" class="article-only"></section>
 
-  <section>
-    <h2>Werkzeug</h2>
-    <div id="tools" class="grid2"></div>
-    <div id="brush-slot"></div>
-  </section>
-
-  <section>
-    <h2>Ansicht</h2>
-    <div class="seg" id="mode">
-      <button data-mode="pixel">Pixel</button>
-      <button data-mode="body">Körper</button>
-      <button data-mode="gloss">Glanz</button>
-    </div>
-    <label class="check"><input type="checkbox" id="field" checked> Duftfeld zeigen <kbd>F</kbd></label>
-  </section>
-
-  <section>
-    <h2>Simulation</h2>
-    <div class="grid2">
-      <button id="play">❚❚ Pause</button>
-      <button id="step">Schritt <kbd>.</kbd></button>
-      <button id="clear-slime">Pilz weg</button>
-      <button id="clear-all">Alles leer</button>
-    </div>
-    <div id="speed-slot"></div>
-  </section>
-
-  <section id="tube-section">
-    <h2>Röhren</h2>
-    <button id="tube-reset" class="wide">Röhren neu</button>
-    <div id="tube-params"></div>
-  </section>
-
-  <section id="bio-section">
-    <h2>Biologie</h2>
-    <div id="bio-params"></div>
-    <p class="dim small">1 schritt ≈ <b id="sec-per-step"></b> · schale <b id="dish-mm"></b></p>
-  </section>
-
-  <section id="agent-section">
-    <h2>Verhalten</h2>
-    <div class="seg" id="presets">
-      <button data-preset="net">Netz</button>
-      <button data-preset="branch">Verästelt</button>
-      <button data-preset="compact">Kompakt</button>
-    </div>
-    <div id="params"></div>
-  </section>
-
-  <section>
-    <h2>Raster</h2>
-    <div class="seg" id="scale">
-      <button data-scale="1">1px</button>
-      <button data-scale="2">2px</button>
-      <button data-scale="3">3px</button>
-      <button data-scale="4">4px</button>
-    </div>
-    <p class="dim small">pixel pro zelle · ändern setzt das feld neu auf</p>
-  </section>
-
-  <footer class="dim small">
-    <kbd>1</kbd>–<kbd>6</kbd> werkzeug · <kbd>leer</kbd> pause · <kbd>M</kbd> ansicht · <kbd>T</kbd> modell · <kbd>N</kbd> würfeln ·
-    <kbd>[</kbd> <kbd>]</kbd> pinsel · rechtsklick radiert
-  </footer>
-</aside>
+<footer id="article-end" class="article-only"></footer>
 
 <script src="tubes.js"></script>
 <script src="sim.js"></script>
 <script src="scenarios.js"></script>
 <script src="render.js"></script>
+<script src="content.js"></script>
+<script src="themes.js"></script>
+<script src="ui.js"></script>
+<script src="article.js"></script>
+<script src="figures.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
