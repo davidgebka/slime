@@ -39,6 +39,7 @@
   };
 
   const MODES = ['pixel', 'body', 'gloss'];
+  const STEPS_PER_SEC = 60;  // simulation rate at tempo 1×, independent of the display's refresh rate
   const STEP_BUDGET_MS = 14; // never spend more than this on simulation per frame
 
   const state = {
@@ -127,11 +128,14 @@
     $$('#mode button').forEach((b) => b.onclick = () => setMode(b.dataset.mode));
     $$('#presets button').forEach((b) => b.onclick = () => { Object.assign(sim.p, PRESETS[b.dataset.preset]); syncParams(); });
     $$('#scale button').forEach((b) => b.onclick = () => { state.scale = +b.dataset.scale; markScale(); init(true); });
-    $('#field').onchange = (e) => renderer.showField = e.target.checked;
+    $('#field').onchange = (e) => { renderer.showField = e.target.checked; e.target.blur(); };
     $('#play').onclick = togglePlay;
     $('#step').onclick = singleStep;
     $('#clear-slime').onclick = () => sim.clearSlime();
     $('#clear-all').onclick = () => sim.clearAll();
+
+    // panel buttons must not keep keyboard focus, or Space would also "click" them
+    $$('#panel button').forEach((b) => b.addEventListener('click', () => b.blur()));
 
     setTool(state.tool); setMode('body'); markScale(); syncPlay();
   }
@@ -221,21 +225,26 @@
   const status = $('#status');
   const pad = (n, l) => String(n).padStart(l, '0');
 
+  let acc = 0, prevNow = performance.now();
   function frame(now) {
+    const dt = Math.min(0.1, (now - prevNow) / 1000); // clamp after hidden tabs / stalls
+    prevNow = now;
     if (state.running) {
+      acc += dt * STEPS_PER_SEC * state.speed;
       const t0 = performance.now();
-      for (let i = 0; i < state.speed; i++) {
-        sim.step();
-        if (performance.now() - t0 > STEP_BUDGET_MS) break;
+      let n = 0;
+      while (acc >= 1) {
+        sim.step(); acc -= 1; n++;
+        if (performance.now() - t0 > STEP_BUDGET_MS) { acc = 0; break; } // too slow: drop the backlog
       }
-      simMs = simMs * 0.9 + (performance.now() - t0) * 0.1;
+      if (n) simMs = simMs * 0.9 + (performance.now() - t0) / n * 0.1;
     }
     renderer.draw();
     frames++;
     if (now - lastT > 500) { fps = Math.round(frames * 1000 / (now - lastT)); frames = 0; lastT = now; }
     if (now - statusT > 250) {
       statusT = now;
-      status.innerHTML = `T <b>${pad(sim.t, 6)}</b> · Agenten <b>${sim.n}</b> · FPS <b>${fps}</b> · Sim <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b>${state.running ? '' : ' · <b>pausiert</b>'}`;
+      status.innerHTML = `T <b>${pad(sim.t, 6)}</b> · Agenten <b>${sim.n}</b> · FPS <b>${fps}</b> · Schritt <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b>${state.running ? '' : ' · <b>pausiert</b>'}`;
     }
     requestAnimationFrame(frame);
   }

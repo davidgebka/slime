@@ -46,7 +46,7 @@
       this.sat = new Int32Array((W + 1) * (H + 1));
       this.sources = new Int32Array(0);
       this.sourcesDirty = true;
-      this.mapVersion = 0; // bumped whenever type/food layout changes (renderer cache)
+      this.version = 0; // bumped on every change (renderer skips uploads otherwise)
       this.p = Object.assign({}, DEFAULTS, { maxAgents: Math.round(N * 0.12) });
       this.cap = 0; this.n = 0; this.t = 0;
       this.ensureCap(Math.max(this.p.maxAgents, 1024));
@@ -119,6 +119,7 @@
         this.forDisc(cx, cy, r, (x, y) => {
           if (Math.random() < 0.5) this.addAgent(x + Math.random(), y + Math.random());
         });
+        this.version++;
         return;
       }
       const t = { erase: T_EMPTY, wall: T_WALL, food: T_FOOD, poison: T_POISON, repel: T_REPEL }[tool];
@@ -130,15 +131,15 @@
         if ((t === T_WALL || t === T_EMPTY) && this.occ[ci]) (kill || (kill = new Set())).add(ci);
       });
       if (kill) this.removeAgentsWhere((ci) => kill.has(ci));
-      this.sourcesDirty = true; this.mapVersion++;
+      this.sourcesDirty = true; this.version++;
     }
 
-    clearSlime() { this.n = 0; this.occ.fill(0); this.trail.fill(0); }
+    clearSlime() { this.n = 0; this.occ.fill(0); this.trail.fill(0); this.version++; }
 
     clearAll() {
       this.clearSlime();
       this.type.fill(0); this.food.fill(0); this.chem.fill(0); this.open.fill(1);
-      this.t = 0; this.sourcesDirty = true; this.mapVersion++;
+      this.t = 0; this.sourcesDirty = true; this.version++;
     }
 
     // ---- fields -----------------------------------------------------------
@@ -164,23 +165,25 @@
       }
     }
 
-    // Separable 3x3 box blur with mix + decay. Walls are absorbing (mask = 0),
-    // so nothing leaks through them; branch-free inner loops.
+    // Separable 3x3 box blur with mix + decay. Walls and the grid border are
+    // absorbing (mask = 0 / outside = 0), so nothing leaks through walls and the
+    // border does not hoard trail (which made the slime crawl along it).
+    // Branch-free inner loops.
     // If `out` is given, it also writes out = f + cw*add, with walls set to BLOCKED
     // (fuses building the sensed field into the last pass).
     diffuse(f, mix, keep, out, add, cw) {
       const W = this.W, H = this.H, m = this.open, t = this.tmp, third = 1 / 3;
       for (let y = 0; y < H; y++) {
         const r = y * W, e = r + W - 1;
-        t[r] = (2 * f[r] + f[r + 1]) * third * m[r];
+        t[r] = (f[r] + f[r + 1]) * third * m[r];
         for (let i = r + 1; i < e; i++) t[i] = (f[i - 1] + f[i] + f[i + 1]) * third * m[i];
-        t[e] = (f[e - 1] + 2 * f[e]) * third * m[e];
+        t[e] = (f[e - 1] + f[e]) * third * m[e];
       }
       const a = mix * third, b = 1 - mix, last = (H - 1) * W;
       for (let x = 0; x < W; x++) {
-        f[x] = (f[x] * b + (2 * t[x] + t[x + W]) * a) * keep * m[x];
+        f[x] = (f[x] * b + (t[x] + t[x + W]) * a) * keep * m[x];
         const j = last + x;
-        f[j] = (f[j] * b + (t[j - W] + 2 * t[j]) * a) * keep * m[j];
+        f[j] = (f[j] * b + (t[j - W] + t[j]) * a) * keep * m[j];
       }
       if (out) {
         for (let i = W, e = last; i < e; i++) {
@@ -247,7 +250,7 @@
         if (t === T_POISON) { this.removeAgent(i); continue; }
         if (t === T_FOOD) {
           const v = food[ni] - p.eat;
-          if (v <= 0) { food[ni] = 0; type[ni] = T_EMPTY; this.sourcesDirty = true; this.mapVersion++; }
+          if (v <= 0) { food[ni] = 0; type[ni] = T_EMPTY; this.sourcesDirty = true; }
           else food[ni] = v;
         }
       }
@@ -267,7 +270,10 @@
       const W = this.W, H = this.H, SW = W + 1, sat = this.sat;
       const x0 = x - r < 0 ? 0 : x - r, y0 = y - r < 0 ? 0 : y - r;
       const x1 = x + r + 1 > W ? W : x + r + 1, y1 = y + r + 1 > H ? H : y + r + 1;
-      return sat[y1 * SW + x1] - sat[y0 * SW + x1] - sat[y1 * SW + x0] + sat[y0 * SW + x0];
+      const c = sat[y1 * SW + x1] - sat[y0 * SW + x1] - sat[y1 * SW + x0] + sat[y0 * SW + x0];
+      // a window clipped by the border counts the missing area as occupied –
+      // otherwise border agents see few neighbours and divide far too often
+      return c + (2 * r + 1) * (2 * r + 1) - (x1 - x0) * (y1 - y0);
     }
 
     growShrink() {
@@ -317,6 +323,7 @@
       if (this.t % 4 === 0) this.growShrink();
       if (this.t % 256 === 0) this.renormalize();
       this.t++;
+      this.version++;
     }
   }
 

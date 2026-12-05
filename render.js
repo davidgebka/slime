@@ -16,13 +16,13 @@ void main() {
   // R slime density · G food(+)/poison(−) encoded 0.5±0.5 · B wall · A repellent
   const FS_SOURCE = `#version 300 es
 precision highp float;
-uniform sampler2D uOcc, uTrail, uMap;
+uniform sampler2D uOcc, uTrail, uType, uFood;
 out vec4 o;
 void main() {
   ivec2 c = ivec2(gl_FragCoord.xy);
   float occ = texelFetch(uOcc, c, 0).r > 0.0 ? 1.0 : 0.0;
   float tr = texelFetch(uTrail, c, 0).r;
-  vec2 m = texelFetch(uMap, c, 0).rg;
+  vec2 m = vec2(texelFetch(uType, c, 0).r, texelFetch(uFood, c, 0).r);
   int t = int(m.r * 255.0 + 0.5);
   float fp = t == 2 ? 0.5 + 0.5 * m.g : (t == 3 ? -1.0 : 0.0);
   o = vec4(occ * 0.7 + min(1.0, tr * 0.03), 0.5 + 0.5 * fp, t == 1 ? 1.0 : 0.0, t == 4 ? 1.0 : 0.0);
@@ -49,16 +49,17 @@ void main() {
 precision highp float;
 in vec2 vUv;
 out vec4 o;
-uniform sampler2D uOcc, uTrail, uMap, uChem, uBlur;
+uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur;
 uniform vec2 uSim;
 uniform int uMode;
-uniform float uField, uFieldRef, uTime, uGlow;
+uniform float uField, uFieldRef, uTime;
 uniform vec3 cSlime, cFood, cPoison, cRepel, cWall, cWallEdge;
 
 const int T_WALL = 1, T_FOOD = 2, T_POISON = 3, T_REPEL = 4;
 
 ivec2 cellOf(vec2 uv) { return clamp(ivec2(floor(uv * uSim)), ivec2(0), ivec2(uSim) - 1); }
-vec2 mapAt(ivec2 c) { return texelFetch(uMap, c, 0).rg; }
+// (cell type as R8 unorm, food amount 0..1)
+vec2 mapAt(ivec2 c) { return vec2(texelFetch(uType, c, 0).r, texelFetch(uFood, c, 0).r); }
 int typeOf(vec2 m) { return int(m.r * 255.0 + 0.5); }
 
 // manual bilinear for float textures without linear filtering
@@ -178,8 +179,8 @@ vec3 glossMode(vec2 uv) {
 
   // ---- ground: black, scent halo, faint luminous spill from slime and lamps
   vec3 col = halo(uv);
-  col += cSlime * smoothstep(0.0, 0.3, wide) * 0.06 * uGlow;
-  col += cRepel * (smoothstep(0.0, 0.5, wideRepel) * 0.35 + smoothstep(0.15, 0.7, B.a) * 0.55) * uGlow;
+  col += cSlime * smoothstep(0.0, 0.3, wide) * 0.06;
+  col += cRepel * (smoothstep(0.0, 0.5, wideRepel) * 0.35 + smoothstep(0.15, 0.7, B.a) * 0.55);
   col += cRepel * smoothstep(0.55, 0.95, B.a) * 0.6;   // bright lamp core
 
   // ---- walls: rounded, bevelled slabs
@@ -279,16 +280,28 @@ void main() {
       const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
       if (!gl) throw new Error('WebGL2 wird von diesem Browser nicht unterstützt.');
       this.gl = gl; this.canvas = canvas;
-      this.floatRT = !!gl.getExtension('EXT_color_buffer_float');
-      this.vao = gl.createVertexArray();
-      this.pSource = this.program(FS_SOURCE);
-      this.pBlur = this.program(FS_BLUR);
-      this.pComp = this.program(FS_COMPOSITE);
+      this.createResources();
+      // a GPU reset (driver update, sleep, too many tabs) loses all GL state: rebuild it
+      canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+      canvas.addEventListener('webglcontextrestored', () => {
+        this.lost = false; this.tex = null; this.fbA = null;
+        this.createResources();
+        if (this.sim) this.setSim(this.sim);
+      });
       this.mode = 'pixel';
       this.showField = true;
       this.sim = null;
       this.t0 = performance.now();
       this.readColors();
+    }
+
+    createResources() {
+      const gl = this.gl;
+      this.floatRT = !!gl.getExtension('EXT_color_buffer_float');
+      this.vao = gl.createVertexArray();
+      this.pSource = this.program(FS_SOURCE);
+      this.pBlur = this.program(FS_BLUR);
+      this.pComp = this.program(FS_COMPOSITE);
     }
 
     program(fs) {
@@ -338,7 +351,8 @@ void main() {
         occ: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
         trail: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
         chem: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
-        map: this.texture(gl.RG8, gl.RG, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
+        type: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
+        food: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
         a: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
         b: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR),
       };
@@ -352,8 +366,8 @@ void main() {
       };
       this.fbA = fb(this.tex.a); this.fbB = fb(this.tex.b);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      this.mapBuf = new Uint8Array(W * H * 2);
-      this.mapVersion = -1;
+      this.uploaded = -1; // sim.version last uploaded
+      this.blurred = -1;  // sim.version last blurred
     }
 
     resize(cssW, cssH) {
@@ -366,19 +380,6 @@ void main() {
       const gl = this.gl, s = this.sim;
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, s.W, s.H, format, type, data);
-    }
-
-    packMap() {
-      const s = this.sim, m = this.mapBuf, type = s.type, food = s.food;
-      if (s.mapVersion !== this.mapVersion) {
-        for (let i = 0, N = s.W * s.H; i < N; i++) { m[2 * i] = type[i]; m[2 * i + 1] = food[i] * 255; }
-        this.mapVersion = s.mapVersion;
-      } else {
-        // only food amounts change between layout edits
-        if (s.sourcesDirty) s.rebuildSources();
-        const src = s.sources;
-        for (let k = 0; k < src.length; k++) { const i = src[k]; m[2 * i + 1] = food[i] * 255; }
-      }
     }
 
     pass(prog, fb, w, h) {
@@ -397,20 +398,27 @@ void main() {
     }
 
     draw() {
+      if (this.lost) return;
       const gl = this.gl, s = this.sim, W = s.W, H = s.H, T = this.tex;
       const mode = MODES[this.mode];
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       gl.bindVertexArray(this.vao);
-      this.upload(T.occ, gl.RED, gl.UNSIGNED_BYTE, s.occ);
-      this.upload(T.trail, gl.RED, gl.FLOAT, s.trail);
-      if (this.showField || mode !== 0) this.upload(T.chem, gl.RED, gl.FLOAT, s.chem);
-      this.packMap();
-      this.upload(T.map, gl.RG, gl.UNSIGNED_BYTE, this.mapBuf);
+      // upload only when the simulation changed since the last frame
+      if (s.version !== this.uploaded) {
+        this.upload(T.occ, gl.RED, gl.UNSIGNED_BYTE, s.occ);
+        this.upload(T.trail, gl.RED, gl.FLOAT, s.trail);
+        this.upload(T.chem, gl.RED, gl.FLOAT, s.chem);
+        this.upload(T.type, gl.RED, gl.UNSIGNED_BYTE, s.type);
+        this.upload(T.food, gl.RED, gl.FLOAT, s.food);
+        this.uploaded = s.version;
+      }
 
-      if (mode !== 0) {
+      // the blurred layers only change with the simulation
+      if (mode !== 0 && (this.blurred !== s.version || (mode === 2 && !this.blurMips))) {
+        this.blurred = s.version; this.blurMips = mode === 2;
         let P = this.pSource;
         gl.useProgram(P.p);
-        this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uMap', 2, T.map);
+        this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
         this.pass(P, this.fbA, W, H);
         P = this.pBlur;
         gl.useProgram(P.p);
@@ -423,14 +431,13 @@ void main() {
 
       const P = this.pComp;
       gl.useProgram(P.p);
-      this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uMap', 2, T.map);
+      this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
       this.bind(P, 'uChem', 3, T.chem); this.bind(P, 'uBlur', 4, T.a);
       gl.uniform2f(P.u.uSim, W, H);
       gl.uniform1i(P.u.uMode, mode);
       gl.uniform1f(P.u.uField, this.showField ? 1 : 0);
       gl.uniform1f(P.u.uFieldRef, 1 / (s.p.foodEmit * 6));
       gl.uniform1f(P.u.uTime, (performance.now() - this.t0) / 1000);
-      gl.uniform1f(P.u.uGlow, 1);
       for (const k in this.c) if (P.u[k]) gl.uniform3fv(P.u[k], this.c[k]);
       this.pass(P, null, this.canvas.width, this.canvas.height);
     }
