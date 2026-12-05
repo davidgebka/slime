@@ -3,16 +3,18 @@
   'use strict';
   const { Sim } = window.Physarum;
   const $ = (s) => document.querySelector(s);
+  const $$ = (s) => document.querySelectorAll(s);
   const canvas = $('#view');
   const stage = $('#stage');
+  const cursor = $('#cursor');
 
   const TOOLS = [
-    { id: 'seed',   label: 'Impfen',    color: '--slime',  hint: 'schleimpilz ansiedeln' },
-    { id: 'food',   label: 'Futter',    color: '--food',   hint: 'zucker · lockt an, nährt, wird verbraucht' },
-    { id: 'poison', label: 'Gift',      color: '--poison', hint: 'stößt ab · tötet bei berührung' },
-    { id: 'repel',  label: 'Abstoßer',  color: '--repel',  hint: 'wie licht · wird gemieden, tötet nicht' },
-    { id: 'wall',   label: 'Wand',      color: '--wall-edge', hint: 'undurchdringlich' },
-    { id: 'erase',  label: 'Radierer',  color: '--text-dim', hint: 'entfernt alles', ring: true },
+    { id: 'seed',   label: 'Impfen',   color: '--slime',     hint: 'schleimpilz ansiedeln' },
+    { id: 'food',   label: 'Futter',   color: '--food',      hint: 'zucker · lockt an, nährt, wird verbraucht' },
+    { id: 'poison', label: 'Gift',     color: '--poison',    hint: 'stößt ab · tötet bei berührung' },
+    { id: 'repel',  label: 'Abstoßer', color: '--repel',     hint: 'wie licht · wird gemieden, tötet nicht' },
+    { id: 'wall',   label: 'Wand',     color: '--wall-edge', hint: 'undurchdringlich' },
+    { id: 'erase',  label: 'Radierer', color: '--text-dim',  hint: 'entfernt alles', ring: true },
   ];
 
   const PARAMS = [
@@ -31,17 +33,25 @@
   ];
 
   const PRESETS = {
-    net:     { sa: 22.5, ra: 45, so: 9 },
-    branch:  { sa: 20,   ra: 70, so: 7 },
+    net:     { sa: 22.5, ra: 45,   so: 9 },
+    branch:  { sa: 20,   ra: 70,   so: 7 },
     compact: { sa: 45,   ra: 22.5, so: 9 },
   };
 
+  const MODES = ['pixel', 'body', 'gloss'];
+  const STEP_BUDGET_MS = 14; // never spend more than this on simulation per frame
+
   const state = {
     tool: 'food', brush: 5, scale: 2, running: true, speed: 1,
-    mouse: null, painting: false, paintTool: null, last: null,
+    painting: false, paintTool: null, last: null,
   };
 
   let sim, renderer;
+  const colorOf = {};
+  const readToolColors = () => {
+    const cs = getComputedStyle(document.documentElement);
+    for (const t of TOOLS) colorOf[t.id] = cs.getPropertyValue(t.color).trim();
+  };
 
   // ---- setup ------------------------------------------------------------
   function init(keepParams) {
@@ -49,14 +59,20 @@
     const H = Math.max(40, Math.floor(stage.clientHeight / state.scale));
     const oldP = sim && keepParams ? Object.assign({}, sim.p) : null;
     sim = new Sim(W, H);
-    if (oldP) { Object.assign(sim.p, oldP); sim.p.maxAgents = Math.round(W * H * 0.12); }
-    canvas.width = W * state.scale; canvas.height = H * state.scale;
-    canvas.style.width = canvas.width + 'px'; canvas.style.height = canvas.height + 'px';
-    renderer = new Renderer(sim, canvas);
-    renderer.mode = $('#mode .on') ? $('#mode .on').dataset.mode : 'pixel';
-    renderer.showField = $('#field').checked;
+    if (oldP) Object.assign(sim.p, oldP, { maxAgents: Math.round(W * H * 0.12) });
+    renderer.setSim(sim);
+    fit();
     demoScene();
     syncParams();
+  }
+
+  // fit the canvas into the stage, keeping the grid's aspect ratio
+  function fit() {
+    if (!sim) return;
+    const k = Math.min(stage.clientWidth / sim.W, stage.clientHeight / sim.H);
+    const w = Math.floor(sim.W * k), h = Math.floor(sim.H * k);
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+    renderer.resize(w, h);
   }
 
   function demoScene() {
@@ -86,6 +102,7 @@
   }
 
   const paramEls = [];
+  let brushEl;
   function buildUI() {
     const tools = $('#tools');
     TOOLS.forEach((t, i) => {
@@ -95,67 +112,67 @@
       b.onclick = () => setTool(t.id);
       tools.appendChild(b);
     });
-    $('#brush-slot').appendChild(paramEls.brush = slider(
-      { label: 'Pinsel', min: 1, max: 40, step: 1 }, () => state.brush, (v) => state.brush = v));
+    $('#brush-slot').appendChild(brushEl = slider(
+      { label: 'Pinsel', min: 1, max: 40, step: 1 }, () => state.brush, (v) => { state.brush = v; updateCursor(); }));
     $('#speed-slot').appendChild(slider(
-      { label: 'Tempo', min: 1, max: 6, step: 1 }, () => state.speed, (v) => state.speed = v, (v) => v + '×'));
+      { label: 'Tempo', min: 1, max: 8, step: 1 }, () => state.speed, (v) => state.speed = v, (v) => v + '×'));
 
     const params = $('#params');
     for (const d of PARAMS) {
-      const fmt = d.k === 'maxAgents' ? (v) => (v / 1000).toFixed(0) + 'k'
-        : (v) => (+v.toFixed(4)) + (d.unit || '');
+      const fmt = d.k === 'maxAgents' ? (v) => (v / 1000).toFixed(0) + 'k' : (v) => (+v.toFixed(4)) + (d.unit || '');
       const el = slider(d, () => sim.p[d.k], (v) => { sim.p[d.k] = v; if (d.k === 'maxAgents') sim.ensureCap(v); markPreset(); }, fmt);
       paramEls.push(el); params.appendChild(el);
     }
 
-    document.querySelectorAll('#mode button').forEach((b) => b.onclick = () => setMode(b.dataset.mode));
-    document.querySelectorAll('#presets button').forEach((b) => b.onclick = () => {
-      Object.assign(sim.p, PRESETS[b.dataset.preset]); syncParams();
-    });
-    document.querySelectorAll('#scale button').forEach((b) => b.onclick = () => {
-      state.scale = +b.dataset.scale; markScale(); init(true);
-    });
+    $$('#mode button').forEach((b) => b.onclick = () => setMode(b.dataset.mode));
+    $$('#presets button').forEach((b) => b.onclick = () => { Object.assign(sim.p, PRESETS[b.dataset.preset]); syncParams(); });
+    $$('#scale button').forEach((b) => b.onclick = () => { state.scale = +b.dataset.scale; markScale(); init(true); });
     $('#field').onchange = (e) => renderer.showField = e.target.checked;
     $('#play').onclick = togglePlay;
-    $('#step').onclick = () => { state.running = false; syncPlay(); sim.step(); };
+    $('#step').onclick = singleStep;
     $('#clear-slime').onclick = () => sim.clearSlime();
     $('#clear-all').onclick = () => sim.clearAll();
 
-    setTool(state.tool); setMode('pixel'); markScale(); syncPlay();
+    setTool(state.tool); setMode('body'); markScale(); syncPlay();
   }
 
   function syncParams() { paramEls.forEach((e) => e.sync()); markPreset(); }
   function markPreset() {
-    document.querySelectorAll('#presets button').forEach((b) => {
+    $$('#presets button').forEach((b) => {
       const p = PRESETS[b.dataset.preset];
       b.classList.toggle('on', Object.keys(p).every((k) => sim.p[k] === p[k]));
     });
   }
-  function markScale() {
-    document.querySelectorAll('#scale button').forEach((b) => b.classList.toggle('on', +b.dataset.scale === state.scale));
-  }
+  function markScale() { $$('#scale button').forEach((b) => b.classList.toggle('on', +b.dataset.scale === state.scale)); }
   function setTool(id) {
     state.tool = id;
-    document.querySelectorAll('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === id));
+    $$('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === id));
     const t = TOOLS.find((t) => t.id === id);
     $('#hint').textContent = t.label + ' · ' + t.hint;
+    updateCursor();
   }
   function setMode(m) {
-    if (renderer) renderer.mode = m;
-    document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    renderer.mode = m;
+    $$('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
   }
   function togglePlay() { state.running = !state.running; syncPlay(); }
+  function singleStep() { state.running = false; syncPlay(); sim.step(); }
   function syncPlay() { $('#play').innerHTML = state.running ? '❚❚ Pause<kbd>␣</kbd>' : '▶ Start<kbd>␣</kbd>'; }
 
   // ---- input ------------------------------------------------------------
   function cellPos(e) {
     const r = canvas.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / state.scale, y: (e.clientY - r.top) / state.scale };
+    return { x: (e.clientX - r.left) / r.width * sim.W, y: (e.clientY - r.top) / r.height * sim.H };
+  }
+  function updateCursor(e) {
+    if (e) { cursor.style.left = e.clientX + 'px'; cursor.style.top = e.clientY + 'px'; }
+    const px = state.brush * 2 * canvas.getBoundingClientRect().width / (sim ? sim.W : 1);
+    cursor.style.width = cursor.style.height = Math.max(4, px) + 'px';
+    cursor.style.borderColor = colorOf[state.painting ? state.paintTool : state.tool];
   }
   function paintLine(a, b, tool) {
     const d = Math.hypot(b.x - a.x, b.y - a.y);
-    const stepLen = Math.max(1, state.brush * 0.5);
-    const n = Math.max(1, Math.ceil(d / stepLen));
+    const n = Math.max(1, Math.ceil(d / Math.max(0.75, state.brush * 0.5)));
     for (let i = 1; i <= n; i++) {
       const t = i / n;
       sim.paint(tool, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, state.brush);
@@ -166,62 +183,71 @@
     canvas.setPointerCapture(e.pointerId);
     state.painting = true;
     state.paintTool = e.button === 2 ? 'erase' : state.tool;
-    const p = cellPos(e);
-    state.last = p;
-    sim.paint(state.paintTool, p.x, p.y, state.brush);
+    state.last = cellPos(e);
+    sim.paint(state.paintTool, state.last.x, state.last.y, state.brush);
+    updateCursor(e);
   });
   canvas.addEventListener('pointermove', (e) => {
+    updateCursor(e);
+    if (!state.painting) return;
     const p = cellPos(e);
-    state.mouse = p;
-    if (state.painting) { paintLine(state.last, p, state.paintTool); state.last = p; }
+    paintLine(state.last, p, state.paintTool);
+    state.last = p;
   });
-  const stop = () => { state.painting = false; };
+  const stop = (e) => { state.painting = false; updateCursor(e); };
   canvas.addEventListener('pointerup', stop);
   canvas.addEventListener('pointercancel', stop);
-  canvas.addEventListener('pointerleave', () => { state.mouse = null; });
+  canvas.addEventListener('pointerenter', (e) => { cursor.hidden = false; updateCursor(e); });
+  canvas.addEventListener('pointerleave', () => cursor.hidden = true);
 
   window.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (k >= '1' && k <= '6') setTool(TOOLS[+k - 1].id);
     else if (k === ' ') { e.preventDefault(); togglePlay(); }
-    else if (k === 'm' || k === 'M') setMode(renderer.mode === 'pixel' ? 'body' : 'pixel');
+    else if (k === 'm' || k === 'M') setMode(MODES[(MODES.indexOf(renderer.mode) + 1) % MODES.length]);
     else if (k === 'f' || k === 'F') { const c = $('#field'); c.checked = !c.checked; renderer.showField = c.checked; }
-    else if (k === '.') { state.running = false; syncPlay(); sim.step(); }
-    else if (k === '[') { state.brush = Math.max(1, state.brush - 1); paramEls.brush.sync(); }
-    else if (k === ']') { state.brush = Math.min(40, state.brush + 1); paramEls.brush.sync(); }
+    else if (k === '.') singleStep();
+    else if (k === '[') { state.brush = Math.max(1, state.brush - 1); brushEl.sync(); updateCursor(); }
+    else if (k === ']') { state.brush = Math.min(40, state.brush + 1); brushEl.sync(); updateCursor(); }
     else if (k === 'c' || k === 'C') sim.clearSlime();
   });
 
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(fit, 100); });
+
   // ---- loop -------------------------------------------------------------
-  let frames = 0, fps = 0, lastT = performance.now();
+  let frames = 0, fps = 0, lastT = performance.now(), simMs = 0, statusT = 0;
   const status = $('#status');
   const pad = (n, l) => String(n).padStart(l, '0');
 
-  function drawCursor() {
-    if (!state.mouse) return;
-    const ctx = renderer.ctx, s = state.scale;
-    const t = TOOLS.find((t) => t.id === (state.painting ? state.paintTool : state.tool));
-    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue(t.color).trim();
-    ctx.globalAlpha = 0.7;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(state.mouse.x * s, state.mouse.y * s, Math.max(2, state.brush * s), 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  }
-
   function frame(now) {
-    if (state.running) for (let i = 0; i < state.speed; i++) sim.step();
+    if (state.running) {
+      const t0 = performance.now();
+      for (let i = 0; i < state.speed; i++) {
+        sim.step();
+        if (performance.now() - t0 > STEP_BUDGET_MS) break;
+      }
+      simMs = simMs * 0.9 + (performance.now() - t0) * 0.1;
+    }
     renderer.draw();
-    drawCursor();
     frames++;
     if (now - lastT > 500) { fps = Math.round(frames * 1000 / (now - lastT)); frames = 0; lastT = now; }
-    status.innerHTML = `T <b>${pad(sim.t, 6)}</b> · Agenten <b>${sim.n}</b> · FPS <b>${fps}</b> · <b>${sim.W}×${sim.H}</b>${state.running ? '' : ' · <b>pausiert</b>'}`;
+    if (now - statusT > 250) {
+      statusT = now;
+      status.innerHTML = `T <b>${pad(sim.t, 6)}</b> · Agenten <b>${sim.n}</b> · FPS <b>${fps}</b> · Sim <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b>${state.running ? '' : ' · <b>pausiert</b>'}`;
+    }
     requestAnimationFrame(frame);
   }
 
-  window.app = { get sim() { return sim; }, get renderer() { return renderer; } };
+  try {
+    renderer = new Renderer(canvas);
+  } catch (err) {
+    stage.innerHTML = `<p class="error">${err.message}</p>`;
+    throw err;
+  }
+  readToolColors();
+  window.app = { get sim() { return sim; }, get renderer() { return renderer; }, init };
   init(false);
   buildUI();
   requestAnimationFrame(frame);

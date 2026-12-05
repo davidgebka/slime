@@ -1,134 +1,438 @@
-// Rendering of the simulation grid into an ImageData, two modes: 'pixel' and 'body'.
+// WebGL2 renderer. The CPU simulation only uploads its fields; everything else
+// (blur, colouring, lighting) runs on the GPU at display resolution.
+// Modes: 'pixel' (raw cells), 'body' (metaball body), 'gloss' (wet, lit surface).
 (function (global) {
   'use strict';
-  const { T_WALL, T_FOOD, T_POISON, T_REPEL } = global.Physarum;
 
-  const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const VS = `#version 300 es
+out vec2 vUv;
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  vUv = vec2(p.x, 1.0 - p.y);           // row 0 of the grid at the top
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+  // Per-cell source for the blurred layers:
+  // R slime density · G food(+)/poison(−) encoded 0.5±0.5 · B wall · A repellent
+  const FS_SOURCE = `#version 300 es
+precision highp float;
+uniform sampler2D uOcc, uTrail, uMap;
+out vec4 o;
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  float occ = texelFetch(uOcc, c, 0).r > 0.0 ? 1.0 : 0.0;
+  float tr = texelFetch(uTrail, c, 0).r;
+  vec2 m = texelFetch(uMap, c, 0).rg;
+  int t = int(m.r * 255.0 + 0.5);
+  float fp = t == 2 ? 0.5 + 0.5 * m.g : (t == 3 ? -1.0 : 0.0);
+  o = vec4(occ * 0.7 + min(1.0, tr * 0.03), 0.5 + 0.5 * fp, t == 1 ? 1.0 : 0.0, t == 4 ? 1.0 : 0.0);
+}`;
+
+  // 9-tap gaussian, sigma = 2 cells
+  const FS_BLUR = `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+uniform ivec2 uDir;
+out vec4 o;
+const float w[5] = float[5](0.2042, 0.1802, 0.1238, 0.0663, 0.0276);
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy), mx = textureSize(uSrc, 0) - 1;
+  vec4 s = texelFetch(uSrc, c, 0) * w[0];
+  for (int k = 1; k < 5; k++) {
+    s += texelFetch(uSrc, clamp(c + uDir * k, ivec2(0), mx), 0) * w[k];
+    s += texelFetch(uSrc, clamp(c - uDir * k, ivec2(0), mx), 0) * w[k];
+  }
+  o = s;
+}`;
+
+  const FS_COMPOSITE = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 o;
+uniform sampler2D uOcc, uTrail, uMap, uChem, uBlur;
+uniform vec2 uSim;
+uniform int uMode;
+uniform float uField, uFieldRef, uTime, uGlow;
+uniform vec3 cSlime, cFood, cPoison, cRepel, cWall, cWallEdge;
+
+const int T_WALL = 1, T_FOOD = 2, T_POISON = 3, T_REPEL = 4;
+
+ivec2 cellOf(vec2 uv) { return clamp(ivec2(floor(uv * uSim)), ivec2(0), ivec2(uSim) - 1); }
+vec2 mapAt(ivec2 c) { return texelFetch(uMap, c, 0).rg; }
+int typeOf(vec2 m) { return int(m.r * 255.0 + 0.5); }
+
+// manual bilinear for float textures without linear filtering
+float bilin(sampler2D t, vec2 uv) {
+  vec2 p = uv * uSim - 0.5;
+  ivec2 i = ivec2(floor(p)), mx = ivec2(uSim) - 1;
+  vec2 f = fract(p);
+  float a = texelFetch(t, clamp(i, ivec2(0), mx), 0).r;
+  float b = texelFetch(t, clamp(i + ivec2(1, 0), ivec2(0), mx), 0).r;
+  float c = texelFetch(t, clamp(i + ivec2(0, 1), ivec2(0), mx), 0).r;
+  float d = texelFetch(t, clamp(i + ivec2(1, 1), ivec2(0), mx), 0).r;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+vec3 halo(vec2 uv) {
+  if (uField < 0.5) return vec3(0.0);
+  float v = bilin(uChem, uv) * uFieldRef;
+  return v > 0.0 ? cFood * min(1.0, v) * 0.10 : cRepel * min(1.0, -v) * 0.12;
+}
+
+// ---------------------------------------------------------------- pixel / body
+vec3 staticCell(ivec2 c, vec2 m, int t) {
+  if (t == T_WALL) {
+    bool edge = c.y > 0 && typeOf(mapAt(c - ivec2(0, 1))) != T_WALL;
+    return edge ? cWallEdge : cWall;
+  }
+  if (t == T_FOOD) return cFood * (0.72 + 0.28 * m.g);
+  if (t == T_POISON) return cPoison;
+  return cRepel;
+}
+
+vec3 pixelMode(vec2 uv) {
+  ivec2 c = cellOf(uv);
+  vec2 m = mapAt(c);
+  int t = typeOf(m);
+  if (t != 0) return staticCell(c, m, t);
+  vec3 col = halo((vec2(c) + 0.5) / uSim);
+  float occ = texelFetch(uOcc, c, 0).r;
+  float a = occ > 0.0 ? 1.0 : (1.0 - exp(-texelFetch(uTrail, c, 0).r * 0.04)) * 0.55;
+  return mix(col, cSlime, a);
+}
+
+vec3 bodyMode(vec2 uv) {
+  ivec2 c = cellOf(uv);
+  vec2 m = mapAt(c);
+  int t = typeOf(m);
+  float d = texture(uBlur, uv).r;
+  if (t != 0) {
+    vec3 col = staticCell(c, m, t);
+    if (t != T_WALL && d > 0.15) col = mix(col, cSlime, min(0.45, d * 0.5));
+    return col;
+  }
+  vec3 col = halo(uv);
+  float k = smoothstep(0.06, 0.2, d);
+  float rim = k * (1.0 - k) * 4.0;
+  float a = min(1.0, k * (0.32 + 0.6 * min(1.0, d * 1.6)) + rim * 0.4);
+  return mix(col, cSlime, a);
+}
+
+// ---------------------------------------------------------------- gloss
+// cubic B-spline filtering from 4 bilinear taps: smooth (C2) surfaces from a coarse grid
+vec4 cubicW(float v) {
+  vec4 n = vec4(1.0, 2.0, 3.0, 4.0) - v;
+  vec4 s = n * n * n;
+  float x = s.x, y = s.y - 4.0 * s.x, z = s.z - 4.0 * s.y + 6.0 * s.x;
+  return vec4(x, y, z, 6.0 - x - y - z) * (1.0 / 6.0);
+}
+vec4 bicubic(sampler2D t, vec2 uv) {
+  vec2 ts = vec2(textureSize(t, 0));
+  vec2 p = uv * ts - 0.5, f = fract(p);
+  p -= f;
+  vec4 xc = cubicW(f.x), yc = cubicW(f.y);
+  vec4 c = p.xxyy + vec2(-0.5, 1.5).xyxy;
+  vec4 s = vec4(xc.xz + xc.yw, yc.xz + yc.yw);
+  vec4 off = (c + vec4(xc.yw, yc.yw) / s) / ts.xxyy;
+  vec4 s0 = textureLod(t, off.xz, 0.0), s1 = textureLod(t, off.yz, 0.0);
+  vec4 s2 = textureLod(t, off.xw, 0.0), s3 = textureLod(t, off.yw, 0.0);
+  float sx = s.x / (s.x + s.y), sy = s.z / (s.z + s.w);
+  return mix(mix(s3, s2, sx), mix(s1, s0, sx), sy);
+}
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+const float TH = 0.075;     // slime surface threshold in blurred density
+// slime height: steep at the edge, flattening on top like a viscous film,
+// with slow living pulsation (shuttle streaming)
+float slimeH(float d, vec2 uv) {
+  float h = sqrt(clamp((d - TH) / 0.45, 0.0, 1.0));
+  float pulse = 1.0 + 0.06 * sin(uTime * 1.3 + vnoise(uv * uSim * 0.05) * 6.283);
+  return h * pulse;
+}
+
+const vec3 L = vec3(-0.42, -0.58, 0.70);     // light from top-left (uv y points down)
+
+vec3 envRefl(vec3 n) {
+  vec3 r = reflect(vec3(0.0, 0.0, -1.0), n);
+  vec2 d = r.xy - vec2(-0.40, -0.52);
+  float box = exp(-dot(d * vec2(1.0, 0.7), d * vec2(1.0, 0.7)) * 5.0);  // soft key light / window
+  vec2 d2 = r.xy - vec2(0.55, 0.45);
+  float fill = exp(-dot(d2, d2) * 6.0) * 0.18;        // faint opposite fill
+  return vec3(1.0, 1.0, 0.96) * (box * 1.25 + fill + 0.05);
+}
+
+vec3 glossMode(vec2 uv) {
+  vec2 e = vec2(0.75) / uSim;
+  vec4 B  = bicubic(uBlur, uv);
+  vec4 Bx1 = bicubic(uBlur, uv + vec2(e.x, 0.0)), Bx0 = bicubic(uBlur, uv - vec2(e.x, 0.0));
+  vec4 By1 = bicubic(uBlur, uv + vec2(0.0, e.y)), By0 = bicubic(uBlur, uv - vec2(0.0, e.y));
+  vec3 Ln = normalize(L), H = normalize(Ln + vec3(0.0, 0.0, 1.0));
+  float wide = textureLod(uBlur, uv, 3.0).r;
+  float wideRepel = textureLod(uBlur, uv, 3.0).a;
+
+  // ---- ground: black, scent halo, faint luminous spill from slime and lamps
+  vec3 col = halo(uv);
+  col += cSlime * smoothstep(0.0, 0.3, wide) * 0.06 * uGlow;
+  col += cRepel * (smoothstep(0.0, 0.5, wideRepel) * 0.35 + smoothstep(0.15, 0.7, B.a) * 0.55) * uGlow;
+  col += cRepel * smoothstep(0.55, 0.95, B.a) * 0.6;   // bright lamp core
+
+  // ---- walls: rounded, bevelled slabs
+  {
+    float aa = fwidth(B.b) + 1e-4;
+    float cov = smoothstep(0.5 - aa, 0.5 + aa, B.b);
+    if (cov > 0.0) {
+      vec2 g = vec2(Bx1.b - Bx0.b, By1.b - By0.b) / (2.0 * 0.75);
+      float ramp = 1.0 - smoothstep(0.55, 0.95, B.b);         // bevel only near the edge
+      vec3 n = normalize(vec3(-g * 5.0 * ramp, 1.0));
+      float dif = clamp((dot(n, Ln) + 0.3) / 1.3, 0.0, 1.0);
+      float spec = pow(max(dot(n, H), 0.0), 40.0) * 0.25;
+      float fres = 0.04 + 0.96 * pow(1.0 - n.z, 5.0);
+      vec3 w = cWall * (0.45 + 0.9 * dif) + spec + envRefl(n) * fres * 0.25;
+      col = mix(col, w, cov);
+    }
+  }
+
+  // ---- food (matte sugar with glints) and poison (glossy droplet)
+  {
+    float v = (B.g - 0.5) * 2.0;
+    vec2 g = vec2(Bx1.g - Bx0.g, By1.g - By0.g) / 0.75;
+    float aa = fwidth(v) + 1e-4;
+    float fc = smoothstep(0.22 - aa, 0.22 + aa, v);
+    if (fc > 0.0) {
+      vec3 n = normalize(vec3(-g * 3.0, 1.0));
+      float dif = clamp((dot(n, Ln) + 0.5) / 1.5, 0.0, 1.0);
+      vec2 cell = floor(uv * uSim * 2.0);
+      float glint = step(0.93, hash(cell)) * pow(0.5 + 0.5 * sin(uTime * 2.0 + hash(cell + 7.0) * 40.0), 12.0);
+      vec3 f = cFood * (0.55 + 0.5 * dif) * (0.75 + 0.25 * smoothstep(0.22, 0.9, v)) + glint * 0.8;
+      col = mix(col, f, fc);
+    }
+    float pc = smoothstep(0.22 - aa, 0.22 + aa, -v);
+    if (pc > 0.0) {
+      float hz = sqrt(clamp(-v, 0.0, 1.0));
+      vec3 n = normalize(vec3(g * 6.0 * (1.0 - hz * 0.5), 1.0));
+      float dif = clamp((dot(n, Ln) + 0.3) / 1.3, 0.0, 1.0);
+      float spec = pow(max(dot(n, H), 0.0), 160.0) * 2.0;
+      float fres = 0.04 + 0.96 * pow(1.0 - n.z, 5.0);
+      vec3 p = cPoison * (0.25 + 0.75 * dif) + spec + envRefl(n) * fres;
+      col = mix(col, p, pc);
+    }
+  }
+
+  // ---- slime: viscous, translucent, wet
+  float aa = fwidth(B.r) + 1e-4;
+  float cov = smoothstep(TH - aa, TH + aa, B.r);
+  cov *= 1.0 - smoothstep(0.3, 0.5, B.b);   // never smear the body across walls
+  if (cov > 0.0) {
+    float h = slimeH(B.r, uv);
+    vec2 g = vec2(slimeH(Bx1.r, uv + vec2(e.x, 0.0)) - slimeH(Bx0.r, uv - vec2(e.x, 0.0)),
+                  slimeH(By1.r, uv + vec2(0.0, e.y)) - slimeH(By0.r, uv - vec2(0.0, e.y))) / 1.5;
+    vec3 n = normalize(vec3(-g * 3.2, 1.0));
+
+    float thick = clamp((B.r - TH) / 0.6, 0.0, 1.0);
+    float vein = 1.0 - exp(-bilin(uTrail, uv) * 0.02);
+    // granular cytoplasm drifting slowly
+    float grain = vnoise(uv * uSim * 0.45 + vec2(uTime * 0.25, -uTime * 0.15)) * 0.65
+                + vnoise(uv * uSim * 1.4 - vec2(uTime * 0.4, uTime * 0.25)) * 0.35;
+
+    vec3 pale = mix(cSlime, vec3(1.0, 1.0, 0.85), 0.25);
+    vec3 deep = cSlime * vec3(0.72, 0.80, 0.38);
+    vec3 albedo = mix(pale, deep, smoothstep(0.0, 1.0, thick));
+    albedo = mix(albedo, deep * 0.85, vein * 0.35);
+    albedo *= 0.93 + 0.12 * grain;
+
+    float ndl = dot(n, Ln);
+    float dif = clamp((ndl + 0.35) / 1.35, 0.0, 1.0);
+    float nh = max(dot(n, H), 0.0);
+    float spec = pow(nh, 90.0) * 1.5 + pow(nh, 14.0) * 0.10;
+    float fres = 0.03 + 0.97 * pow(1.0 - n.z, 5.0);
+
+    // translucency: thin film lets the ground through, light scatters inside
+    float trans = (1.0 - smoothstep(0.0, 0.55, thick)) * 0.55;
+    vec3 body = albedo * (0.16 + 0.78 * dif);
+    body += cSlime * (1.0 - thick) * 0.18;                 // subsurface glow at thin edges
+    body = mix(body, col * 0.8 + albedo * 0.12, trans * 0.6);
+    body *= 1.0 - 0.25 * smoothstep(0.6, 1.0, thick) * (1.0 - dif); // self-shadowing of thick ridges
+    body += spec * vec3(1.0, 1.0, 0.92) + envRefl(n) * (fres * 1.1 + 0.04);
+
+    col = mix(col, body, cov);
+  }
+  return col;
+}
+
+void main() {
+  vec3 c = uMode == 0 ? pixelMode(vUv) : (uMode == 1 ? bodyMode(vUv) : glossMode(vUv));
+  o = vec4(clamp(c, 0.0, 1.0), 1.0);
+}`;
+
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const MODES = { pixel: 0, body: 1, gloss: 2 };
 
   class Renderer {
-    constructor(sim, canvas) {
-      this.sim = sim;
-      this.canvas = canvas;
-      this.ctx = canvas.getContext('2d');
-      this.off = document.createElement('canvas');
-      this.off.width = sim.W; this.off.height = sim.H;
-      this.octx = this.off.getContext('2d');
-      this.img = this.octx.createImageData(sim.W, sim.H);
-      this.px = new Uint32Array(this.img.data.buffer);
-      this.body = new Float32Array(sim.W * sim.H);
-      this.tmp = new Float32Array(sim.W * sim.H);
+    constructor(canvas) {
+      const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+      if (!gl) throw new Error('WebGL2 wird von diesem Browser nicht unterstützt.');
+      this.gl = gl; this.canvas = canvas;
+      this.floatRT = !!gl.getExtension('EXT_color_buffer_float');
+      this.vao = gl.createVertexArray();
+      this.pSource = this.program(FS_SOURCE);
+      this.pBlur = this.program(FS_BLUR);
+      this.pComp = this.program(FS_COMPOSITE);
       this.mode = 'pixel';
       this.showField = true;
+      this.sim = null;
+      this.t0 = performance.now();
       this.readColors();
+    }
+
+    program(fs) {
+      const gl = this.gl;
+      const sh = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+        return s;
+      };
+      const p = gl.createProgram();
+      gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
+      gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+      const u = {};
+      const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+      return { p, u };
     }
 
     readColors() {
       this.c = {
-        slime: hex(css('--slime')),
-        food: hex(css('--food')),
-        poison: hex(css('--poison')),
-        repel: hex(css('--repel')),
-        wall: hex(css('--wall')),
-        wallEdge: hex(css('--wall-edge')),
+        cSlime: hex(css('--slime')), cFood: hex(css('--food')), cPoison: hex(css('--poison')),
+        cRepel: hex(css('--repel')), cWall: hex(css('--wall')), cWallEdge: hex(css('--wall-edge')),
       };
     }
 
-    // separable box blur of radius r
-    blur(f, r) {
-      const W = this.sim.W, H = this.sim.H, t = this.tmp, inv = 1 / (2 * r + 1);
-      for (let y = 0; y < H; y++) {
-        const row = y * W;
-        let acc = 0;
-        for (let x = -r; x <= r; x++) acc += f[row + Math.min(W - 1, Math.max(0, x))];
-        for (let x = 0; x < W; x++) {
-          t[row + x] = acc * inv;
-          acc += f[row + Math.min(W - 1, x + r + 1)] - f[row + Math.max(0, x - r)];
-        }
-      }
-      for (let x = 0; x < W; x++) {
-        let acc = 0;
-        for (let y = -r; y <= r; y++) acc += t[Math.min(H - 1, Math.max(0, y)) * W + x];
-        for (let y = 0; y < H; y++) {
-          f[y * W + x] = acc * inv;
-          acc += t[Math.min(H - 1, y + r + 1) * W + x] - t[Math.max(0, y - r) * W + x];
-        }
+    texture(internal, format, type, w, h, filter, mip) {
+      const gl = this.gl, t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, null);
+      return t;
+    }
+
+    setSim(sim) {
+      const gl = this.gl, W = sim.W, H = sim.H;
+      if (this.tex) for (const t of Object.values(this.tex)) gl.deleteTexture(t);
+      if (this.fbA) { gl.deleteFramebuffer(this.fbA); gl.deleteFramebuffer(this.fbB); }
+      this.sim = sim;
+      const rt = this.floatRT ? [gl.RGBA16F, gl.HALF_FLOAT] : [gl.RGBA8, gl.UNSIGNED_BYTE];
+      this.tex = {
+        occ: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
+        trail: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
+        chem: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
+        map: this.texture(gl.RG8, gl.RG, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
+        a: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
+        b: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR),
+      };
+      gl.bindTexture(gl.TEXTURE_2D, this.tex.a);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      const fb = (t) => {
+        const f = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+        return f;
+      };
+      this.fbA = fb(this.tex.a); this.fbB = fb(this.tex.b);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      this.mapBuf = new Uint8Array(W * H * 2);
+      this.mapVersion = -1;
+    }
+
+    resize(cssW, cssH) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      this.canvas.width = Math.round(cssW * dpr);
+      this.canvas.height = Math.round(cssH * dpr);
+    }
+
+    upload(tex, format, type, data) {
+      const gl = this.gl, s = this.sim;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, s.W, s.H, format, type, data);
+    }
+
+    packMap() {
+      const s = this.sim, m = this.mapBuf, type = s.type, food = s.food;
+      if (s.mapVersion !== this.mapVersion) {
+        for (let i = 0, N = s.W * s.H; i < N; i++) { m[2 * i] = type[i]; m[2 * i + 1] = food[i] * 255; }
+        this.mapVersion = s.mapVersion;
+      } else {
+        // only food amounts change between layout edits
+        if (s.sourcesDirty) s.rebuildSources();
+        const src = s.sources;
+        for (let k = 0; k < src.length; k++) { const i = src[k]; m[2 * i + 1] = food[i] * 255; }
       }
     }
 
+    pass(prog, fb, w, h) {
+      const gl = this.gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(prog.p);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    bind(prog, name, unit, tex) {
+      const gl = this.gl;
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(prog.u[name], unit);
+    }
+
     draw() {
-      const s = this.sim, W = s.W, H = s.H, N = W * H, px = this.px, c = this.c;
-      const trail = s.trail, occ = s.occ, type = s.type, chem = s.chem, food = s.food;
-      const [sr, sg, sb] = c.slime;
-      const fieldRef = 1 / (s.p.foodEmit * 6);
-      const field = this.showField;
+      const gl = this.gl, s = this.sim, W = s.W, H = s.H, T = this.tex;
+      const mode = MODES[this.mode];
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.bindVertexArray(this.vao);
+      this.upload(T.occ, gl.RED, gl.UNSIGNED_BYTE, s.occ);
+      this.upload(T.trail, gl.RED, gl.FLOAT, s.trail);
+      if (this.showField || mode !== 0) this.upload(T.chem, gl.RED, gl.FLOAT, s.chem);
+      this.packMap();
+      this.upload(T.map, gl.RG, gl.UNSIGNED_BYTE, this.mapBuf);
 
-      let body = null;
-      if (this.mode === 'body') {
-        body = this.body;
-        for (let i = 0; i < N; i++) body[i] = occ[i] * 0.7 + Math.min(1, trail[i] * 0.03);
-        this.blur(body, 2);
-        this.blur(body, 2);
+      if (mode !== 0) {
+        let P = this.pSource;
+        gl.useProgram(P.p);
+        this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uMap', 2, T.map);
+        this.pass(P, this.fbA, W, H);
+        P = this.pBlur;
+        gl.useProgram(P.p);
+        this.bind(P, 'uSrc', 0, T.a); gl.uniform2i(P.u.uDir, 1, 0);
+        this.pass(P, this.fbB, W, H);
+        this.bind(P, 'uSrc', 0, T.b); gl.uniform2i(P.u.uDir, 0, 1);
+        this.pass(P, this.fbA, W, H);
+        if (mode === 2) { gl.bindTexture(gl.TEXTURE_2D, T.a); gl.generateMipmap(gl.TEXTURE_2D); }
       }
 
-      for (let i = 0; i < N; i++) {
-        const t = type[i];
-        let r, g, b;
-        if (t === T_WALL) {
-          const edge = (i >= W && type[i - W] !== T_WALL);
-          const w = edge ? c.wallEdge : c.wall;
-          px[i] = 0xff000000 | (w[2] << 16) | (w[1] << 8) | w[0];
-          continue;
-        }
-        if (t === T_FOOD) {
-          const k = 0.72 + 0.28 * food[i];
-          r = c.food[0] * k; g = c.food[1] * k; b = c.food[2] * k;
-        } else if (t === T_POISON) {
-          [r, g, b] = c.poison;
-        } else if (t === T_REPEL) {
-          [r, g, b] = c.repel;
-        } else {
-          r = g = b = 0;
-          // faint scent halo
-          if (field) {
-            const v = chem[i] * fieldRef;
-            if (v > 0.004) { const k = Math.min(1, v) * 0.10; r += c.food[0] * k; g += c.food[1] * k; b += c.food[2] * k; }
-            else if (v < -0.004) { const k = Math.min(1, -v) * 0.12; r += c.repel[0] * k; g += c.repel[1] * k; b += c.repel[2] * k; }
-          }
-          // slime
-          let a;
-          if (body) {
-            const d = body[i];
-            const m = d < 0.06 ? 0 : d > 0.2 ? 1 : (d - 0.06) / 0.14;
-            const fill = m * m * (3 - 2 * m);
-            const rim = fill * (1 - fill) * 4;
-            a = fill * (0.32 + 0.6 * Math.min(1, d * 1.6)) + rim * 0.4;
-          } else {
-            a = occ[i] ? 1 : (1 - Math.exp(-trail[i] * 0.04)) * 0.55;
-          }
-          if (a > 1) a = 1;
-          r = r * (1 - a) + sr * a; g = g * (1 - a) + sg * a; b = b * (1 - a) + sb * a;
-        }
-        px[i] = 0xff000000 | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0);
-      }
-
-      // slime covering food is drawn translucent on top, so food stays readable
-      if (body) {
-        for (let i = 0; i < N; i++) {
-          if (type[i] !== T_FOOD && type[i] !== T_POISON && type[i] !== T_REPEL) continue;
-          const d = body[i];
-          if (d < 0.15) continue;
-          const a = Math.min(0.45, d * 0.5);
-          const p = px[i];
-          const r = (p & 255) * (1 - a) + sr * a, g = ((p >> 8) & 255) * (1 - a) + sg * a, b = ((p >> 16) & 255) * (1 - a) + sb * a;
-          px[i] = 0xff000000 | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0);
-        }
-      }
-
-      this.octx.putImageData(this.img, 0, 0);
-      const ctx = this.ctx;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(this.off, 0, 0, this.canvas.width, this.canvas.height);
+      const P = this.pComp;
+      gl.useProgram(P.p);
+      this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uMap', 2, T.map);
+      this.bind(P, 'uChem', 3, T.chem); this.bind(P, 'uBlur', 4, T.a);
+      gl.uniform2f(P.u.uSim, W, H);
+      gl.uniform1i(P.u.uMode, mode);
+      gl.uniform1f(P.u.uField, this.showField ? 1 : 0);
+      gl.uniform1f(P.u.uFieldRef, 1 / (s.p.foodEmit * 6));
+      gl.uniform1f(P.u.uTime, (performance.now() - this.t0) / 1000);
+      gl.uniform1f(P.u.uGlow, 1);
+      for (const k in this.c) if (P.u[k]) gl.uniform3fv(P.u[k], this.c[k]);
+      this.pass(P, null, this.canvas.width, this.canvas.height);
     }
   }
 

@@ -4,28 +4,30 @@
   'use strict';
 
   const T_EMPTY = 0, T_WALL = 1, T_FOOD = 2, T_POISON = 3, T_REPEL = 4;
-  const BLOCKED = -1e6; // sensor value for walls / outside
+  const BLOCKED = -1e9; // sensor value for walls / outside
+  const TAU = Math.PI * 2;
+  const NB_DX = [1, 1, 0, -1, -1, -1, 0, 1], NB_DY = [0, 1, 1, 1, 0, -1, -1, -1];
 
   const DEFAULTS = {
-    sa: 22.5,        // sensor angle (deg)
-    ra: 45,          // rotation angle (deg)
-    so: 9,           // sensor offset (cells)
-    ss: 1,           // step size (cells)
-    dep: 5,          // trail deposit per successful move
-    trailDecay: 0.1, // fraction lost per step
-    trailDiff: 0.6,  // diffusion mix 0..1
-    chemW: 1.0,      // weight of chemical field in sensing
-    foodEmit: 6,     // attractant per food cell per step
-    repelEmit: 8,    // repellent per cell per step
-    poisonEmit: 10,  // poison emits repellent too
+    sa: 22.5,          // sensor angle (deg)
+    ra: 45,            // rotation angle (deg)
+    so: 9,             // sensor offset (cells)
+    ss: 1,             // step size (cells)
+    dep: 5,            // trail deposit per successful move
+    trailDecay: 0.1,   // fraction lost per step
+    trailDiff: 0.6,    // diffusion mix 0..1
+    chemW: 1.0,        // weight of chemical field in sensing
+    foodEmit: 6,       // attractant per food cell per step
+    repelEmit: 8,      // repellent per cell per step
+    poisonEmit: 10,    // poison emits repellent too
     chemDecay: 0.01,
     coverFactor: 0.35, // emission of food covered by slime
-    eat: 0.002,      // food consumed per agent visit
-    growth: 0.05,    // base division probability per growth tick
-    growthFood: 0.35,// extra division probability near food
-    crowd: 20,       // >crowd agents in 5x5 -> may die
-    shrink: 0.3,     // death probability when crowded
-    hunger: 0.002,   // death probability far from food
+    eat: 0.002,        // food consumed per agent visit
+    growth: 0.05,      // base division probability per growth tick
+    growthFood: 0.35,  // extra division probability near food
+    crowd: 20,         // >crowd agents in 5x5 -> may die
+    shrink: 0.3,       // death probability when crowded
+    hunger: 0.002,     // death probability far from food
     maxAgents: 60000,
   };
 
@@ -37,14 +39,16 @@
       this.chem = new Float32Array(N);
       this.tmp = new Float32Array(N);
       this.type = new Uint8Array(N);
-      this.wall = new Uint8Array(N);
       this.food = new Float32Array(N);
       this.occ = new Uint8Array(N);
+      this.open = new Float32Array(N).fill(1); // 0 on walls: multiplicative mask for diffusion
+      this.scent = new Float32Array(N); // trail + chemW*chem, BLOCKED on walls (what agents sense)
       this.sat = new Int32Array((W + 1) * (H + 1));
+      this.sources = new Int32Array(0);
+      this.sourcesDirty = true;
+      this.mapVersion = 0; // bumped whenever type/food layout changes (renderer cache)
       this.p = Object.assign({}, DEFAULTS, { maxAgents: Math.round(N * 0.12) });
-      this.cap = 0;
-      this.n = 0;
-      this.t = 0;
+      this.cap = 0; this.n = 0; this.t = 0;
       this.ensureCap(Math.max(this.p.maxAgents, 1024));
     }
 
@@ -53,248 +57,265 @@
       const grow = (old, Ctor) => { const a = new Ctor(c); if (old) a.set(old.subarray(0, this.n)); return a; };
       this.ax = grow(this.ax, Float32Array);
       this.ay = grow(this.ay, Float32Array);
-      this.aa = grow(this.aa, Float32Array);
+      this.dx = grow(this.dx, Float32Array);
+      this.dy = grow(this.dy, Float32Array);
       this.moved = grow(this.moved, Uint8Array);
       this.cap = c;
     }
 
-    idx(x, y) { return (y | 0) * this.W + (x | 0); }
-
+    // ---- agents -----------------------------------------------------------
     addAgent(x, y, a) {
-      if (this.n >= this.p.maxAgents) return false;
       const W = this.W, H = this.H;
-      if (x < 0 || y < 0 || x >= W || y >= H) return false;
-      const ci = this.idx(x, y);
-      if (this.occ[ci] || this.wall[ci]) return false;
-      this.ensureCap(this.n + 1 > this.cap ? this.cap * 2 : this.cap);
+      if (this.n >= this.p.maxAgents || !(x >= 0 && y >= 0 && x < W && y < H)) return false;
+      const ci = (y | 0) * W + (x | 0);
+      if (this.occ[ci] || this.type[ci] === T_WALL) return false;
+      if (this.n >= this.cap) this.ensureCap(this.cap * 2);
       const i = this.n++;
       this.ax[i] = x; this.ay[i] = y;
-      this.aa[i] = a === undefined ? Math.random() * Math.PI * 2 : a;
+      if (a === undefined) a = Math.random() * TAU;
+      this.dx[i] = Math.cos(a); this.dy[i] = Math.sin(a);
       this.moved[i] = 1;
       this.occ[ci] = 1;
       return true;
     }
 
     removeAgent(i) {
-      this.occ[this.idx(this.ax[i], this.ay[i])] = 0;
+      this.occ[(this.ay[i] | 0) * this.W + (this.ax[i] | 0)] = 0;
       const last = --this.n;
       if (i !== last) {
         this.ax[i] = this.ax[last]; this.ay[i] = this.ay[last];
-        this.aa[i] = this.aa[last]; this.moved[i] = this.moved[last];
+        this.dx[i] = this.dx[last]; this.dy[i] = this.dy[last]; this.moved[i] = this.moved[last];
       }
     }
 
-    // ---- painting -------------------------------------------------------
+    removeAgentsWhere(pred) {
+      const W = this.W;
+      for (let i = this.n - 1; i >= 0; i--)
+        if (pred((this.ay[i] | 0) * W + (this.ax[i] | 0))) this.removeAgent(i);
+    }
+
+    // ---- painting ---------------------------------------------------------
     forDisc(cx, cy, r, fn) {
       const W = this.W, H = this.H, r2 = r * r;
-      for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, Math.ceil(cy + r)); y++)
-        for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, Math.ceil(cx + r)); x++) {
-          const dx = x - cx, dy = y - cy;
+      const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(H - 1, Math.ceil(cy + r));
+      const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(W - 1, Math.ceil(cx + r));
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) {
+          const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
           if (dx * dx + dy * dy <= r2) fn(x, y, y * W + x);
         }
     }
 
-    killAt(ci) {
-      if (!this.occ[ci]) return;
-      for (let i = this.n - 1; i >= 0; i--)
-        if (this.idx(this.ax[i], this.ay[i]) === ci) { this.removeAgent(i); return; }
+    setCell(ci, t) {
+      this.type[ci] = t;
+      this.open[ci] = t === T_WALL ? 0 : 1;
+      this.food[ci] = t === T_FOOD ? 1 : 0;
+      if (t === T_WALL) { this.trail[ci] = 0; this.chem[ci] = 0; }
     }
 
     paint(tool, cx, cy, r) {
+      r = Math.max(0.75, r);
       if (tool === 'seed') {
-        this.forDisc(cx, cy, r, (x, y, ci) => {
+        this.forDisc(cx, cy, r, (x, y) => {
           if (Math.random() < 0.5) this.addAgent(x + Math.random(), y + Math.random());
         });
         return;
       }
-      if (tool === 'erase') {
-        const kill = new Set();
-        this.forDisc(cx, cy, r, (x, y, ci) => {
-          this.type[ci] = T_EMPTY; this.wall[ci] = 0; this.food[ci] = 0;
-          this.trail[ci] = 0;
-          if (this.occ[ci]) kill.add(ci);
-        });
-        if (kill.size) for (let i = this.n - 1; i >= 0; i--)
-          if (kill.has(this.idx(this.ax[i], this.ay[i]))) this.removeAgent(i);
-        return;
-      }
-      const t = { wall: T_WALL, food: T_FOOD, poison: T_POISON, repel: T_REPEL }[tool];
+      const t = { erase: T_EMPTY, wall: T_WALL, food: T_FOOD, poison: T_POISON, repel: T_REPEL }[tool];
       if (t === undefined) return;
-      const kill = new Set();
+      let kill = null;
       this.forDisc(cx, cy, r, (x, y, ci) => {
-        this.type[ci] = t;
-        this.wall[ci] = t === T_WALL ? 1 : 0;
-        this.food[ci] = t === T_FOOD ? 1 : 0;
-        if (t === T_WALL) { this.trail[ci] = 0; this.chem[ci] = 0; if (this.occ[ci]) kill.add(ci); }
+        this.setCell(ci, t);
+        if (t === T_EMPTY) this.trail[ci] = 0;
+        if ((t === T_WALL || t === T_EMPTY) && this.occ[ci]) (kill || (kill = new Set())).add(ci);
       });
-      if (kill.size) for (let i = this.n - 1; i >= 0; i--)
-        if (kill.has(this.idx(this.ax[i], this.ay[i]))) this.removeAgent(i);
+      if (kill) this.removeAgentsWhere((ci) => kill.has(ci));
+      this.sourcesDirty = true; this.mapVersion++;
     }
 
-    clearSlime() {
-      this.n = 0; this.occ.fill(0); this.trail.fill(0);
-    }
+    clearSlime() { this.n = 0; this.occ.fill(0); this.trail.fill(0); }
 
     clearAll() {
       this.clearSlime();
-      this.type.fill(0); this.wall.fill(0); this.food.fill(0); this.chem.fill(0);
-      this.t = 0;
+      this.type.fill(0); this.food.fill(0); this.chem.fill(0); this.open.fill(1);
+      this.t = 0; this.sourcesDirty = true; this.mapVersion++;
     }
 
-    // ---- simulation -----------------------------------------------------
-    // Separable 3x3 box blur that respects walls (reflective), with mix + decay.
-    diffuse(f, mix, keep) {
-      const W = this.W, H = this.H, wall = this.wall, tmp = this.tmp;
-      for (let y = 0; y < H; y++) {
-        const row = y * W;
-        for (let x = 0; x < W; x++) {
-          const i = row + x;
-          if (wall[i]) { tmp[i] = 0; continue; }
-          const c = f[i];
-          const l = x > 0 && !wall[i - 1] ? f[i - 1] : c;
-          const r = x < W - 1 && !wall[i + 1] ? f[i + 1] : c;
-          tmp[i] = (l + c + r) * (1 / 3);
-        }
-      }
-      for (let y = 0; y < H; y++) {
-        const row = y * W;
-        for (let x = 0; x < W; x++) {
-          const i = row + x;
-          if (wall[i]) { f[i] = 0; continue; }
-          const c = tmp[i];
-          const u = y > 0 && !wall[i - W] ? tmp[i - W] : c;
-          const d = y < H - 1 && !wall[i + W] ? tmp[i + W] : c;
-          const b = (u + c + d) * (1 / 3);
-          const o = f[i];
-          f[i] = (o + (b - o) * mix) * keep;
-        }
-      }
+    // ---- fields -----------------------------------------------------------
+    rebuildSources() {
+      const type = this.type, N = this.W * this.H;
+      let c = 0;
+      for (let i = 0; i < N; i++) { const t = type[i]; if (t >= T_FOOD) c++; }
+      const s = new Int32Array(c);
+      c = 0;
+      for (let i = 0; i < N; i++) { const t = type[i]; if (t >= T_FOOD) s[c++] = i; }
+      this.sources = s; this.sourcesDirty = false;
     }
 
     emit() {
-      const p = this.p, type = this.type, chem = this.chem, occ = this.occ, food = this.food;
-      const N = this.W * this.H;
-      for (let i = 0; i < N; i++) {
-        const t = type[i];
-        if (t === T_EMPTY || t === T_WALL) continue;
-        if (t === T_FOOD) chem[i] += p.foodEmit * (occ[i] ? p.coverFactor : 1) * (0.3 + 0.7 * food[i]);
-        else if (t === T_REPEL) chem[i] -= p.repelEmit;
-        else if (t === T_POISON) chem[i] -= p.poisonEmit;
+      if (this.sourcesDirty) this.rebuildSources();
+      const p = this.p, type = this.type, chem = this.chem, occ = this.occ, food = this.food, src = this.sources;
+      const fe = p.foodEmit, cf = p.coverFactor, re = p.repelEmit, pe = p.poisonEmit;
+      for (let k = 0; k < src.length; k++) {
+        const i = src[k], t = type[i];
+        if (t === T_FOOD) chem[i] += fe * (occ[i] ? cf : 1) * (0.3 + 0.7 * food[i]);
+        else if (t === T_REPEL) chem[i] -= re;
+        else if (t === T_POISON) chem[i] -= pe;
       }
     }
 
-    sense(x, y, ang) {
-      const W = this.W, H = this.H;
-      const sx = (x + Math.cos(ang) * this.p.so) | 0;
-      const sy = (y + Math.sin(ang) * this.p.so) | 0;
-      if (sx < 0 || sy < 0 || sx >= W || sy >= H) return BLOCKED;
-      const i = sy * W + sx;
-      if (this.wall[i]) return BLOCKED;
-      return this.trail[i] + this.p.chemW * this.chem[i];
+    // Separable 3x3 box blur with mix + decay. Walls are absorbing (mask = 0),
+    // so nothing leaks through them; branch-free inner loops.
+    // If `out` is given, it also writes out = f + cw*add, with walls set to BLOCKED
+    // (fuses building the sensed field into the last pass).
+    diffuse(f, mix, keep, out, add, cw) {
+      const W = this.W, H = this.H, m = this.open, t = this.tmp, third = 1 / 3;
+      for (let y = 0; y < H; y++) {
+        const r = y * W, e = r + W - 1;
+        t[r] = (2 * f[r] + f[r + 1]) * third * m[r];
+        for (let i = r + 1; i < e; i++) t[i] = (f[i - 1] + f[i] + f[i + 1]) * third * m[i];
+        t[e] = (f[e - 1] + 2 * f[e]) * third * m[e];
+      }
+      const a = mix * third, b = 1 - mix, last = (H - 1) * W;
+      for (let x = 0; x < W; x++) {
+        f[x] = (f[x] * b + (2 * t[x] + t[x + W]) * a) * keep * m[x];
+        const j = last + x;
+        f[j] = (f[j] * b + (t[j - W] + 2 * t[j]) * a) * keep * m[j];
+      }
+      if (out) {
+        for (let i = W, e = last; i < e; i++) {
+          const mi = m[i];
+          const v = (f[i] * b + (t[i - W] + t[i] + t[i + W]) * a) * keep * mi;
+          f[i] = v;
+          out[i] = v + cw * add[i] + (mi - 1) * -BLOCKED;
+        }
+        for (let x = 0; x < W; x++) {
+          out[x] = f[x] + cw * add[x] + (m[x] - 1) * -BLOCKED;
+          const j = last + x;
+          out[j] = f[j] + cw * add[j] + (m[j] - 1) * -BLOCKED;
+        }
+      } else {
+        for (let i = W, e = last; i < e; i++)
+          f[i] = (f[i] * b + (t[i - W] + t[i] + t[i + W]) * a) * keep * m[i];
+      }
     }
 
     moveAgents() {
       const p = this.p, W = this.W, H = this.H;
-      const SA = p.sa * Math.PI / 180, RA = p.ra * Math.PI / 180, SS = p.ss;
-      const ax = this.ax, ay = this.ay, aa = this.aa, moved = this.moved;
-      const occ = this.occ, wall = this.wall, trail = this.trail, type = this.type, food = this.food;
+      const SA = p.sa * Math.PI / 180, RA = p.ra * Math.PI / 180, SS = p.ss, SO = p.so, dep = p.dep;
+      const cS = Math.cos(SA) * SO, sS = Math.sin(SA) * SO, cR = Math.cos(RA), sR = Math.sin(RA);
+      const ax = this.ax, ay = this.ay, adx = this.dx, ady = this.dy, moved = this.moved;
+      const occ = this.occ, type = this.type, trail = this.trail, food = this.food, sc = this.scent;
+
       for (let i = this.n - 1; i >= 0; i--) {
         const x = ax[i], y = ay[i];
-        let a = aa[i];
-        const F = this.sense(x, y, a);
-        const L = this.sense(x, y, a - SA);
-        const R = this.sense(x, y, a + SA);
-        if (F > L && F > R) { /* keep heading */ }
-        else if (F < L && F < R) a += Math.random() < 0.5 ? -RA : RA;
-        else if (L > R) a -= RA;
-        else if (R > L) a += RA;
+        let c = adx[i], s = ady[i];
+        // three sensors: forward, and (c, s) rotated by ±SA
+        let px = x + c * SO, py = y + s * SO;
+        const F = px >= 0 && py >= 0 && px < W && py < H ? sc[(py | 0) * W + (px | 0)] : BLOCKED;
+        px = x + c * cS + s * sS; py = y + s * cS - c * sS;
+        const L = px >= 0 && py >= 0 && px < W && py < H ? sc[(py | 0) * W + (px | 0)] : BLOCKED;
+        px = x + c * cS - s * sS; py = y + s * cS + c * sS;
+        const R = px >= 0 && py >= 0 && px < W && py < H ? sc[(py | 0) * W + (px | 0)] : BLOCKED;
 
-        const nx = x + Math.cos(a) * SS, ny = y + Math.sin(a) * SS;
+        let turn = 0;
+        if (F > L && F > R) turn = 0;
+        else if (F < L && F < R) turn = Math.random() < 0.5 ? -1 : 1;
+        else if (L > R) turn = -1;
+        else if (R > L) turn = 1;
+        if (turn !== 0) { const nc = c * cR - turn * s * sR; s = s * cR + turn * c * sR; c = nc; }
+
+        const nx = x + c * SS, ny = y + s * SS;
         const oi = (y | 0) * W + (x | 0);
-        let ok = nx >= 0 && ny >= 0 && nx < W && ny < H;
-        let ni = 0;
-        if (ok) {
+        let ni = -1;
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H) {
           ni = (ny | 0) * W + (nx | 0);
-          if (wall[ni] || (ni !== oi && occ[ni])) ok = false;
+          if (type[ni] === T_WALL || (ni !== oi && occ[ni])) ni = -1;
         }
-        if (!ok) {
-          aa[i] = Math.random() * Math.PI * 2;
-          moved[i] = 0;
+        if (ni < 0) {
+          const a = Math.random() * TAU;
+          adx[i] = Math.cos(a); ady[i] = Math.sin(a); moved[i] = 0;
           continue;
         }
-        aa[i] = a;
+        adx[i] = c; ady[i] = s;
         ax[i] = nx; ay[i] = ny;
         if (ni !== oi) { occ[oi] = 0; occ[ni] = 1; }
         moved[i] = 1;
-        trail[ni] += p.dep;
+        trail[ni] += dep;
 
         const t = type[ni];
         if (t === T_POISON) { this.removeAgent(i); continue; }
         if (t === T_FOOD) {
-          food[ni] -= p.eat;
-          if (food[ni] <= 0) { food[ni] = 0; type[ni] = T_EMPTY; }
+          const v = food[ni] - p.eat;
+          if (v <= 0) { food[ni] = 0; type[ni] = T_EMPTY; this.sourcesDirty = true; this.mapVersion++; }
+          else food[ni] = v;
         }
       }
     }
 
+    // ---- population: growth & shrinkage ----------------------------------
     buildSat() {
       const W = this.W, H = this.H, occ = this.occ, sat = this.sat, SW = W + 1;
       for (let y = 0; y < H; y++) {
         let rowSum = 0;
-        const o = (y + 1) * SW, po = y * SW, row = y * W;
-        for (let x = 0; x < W; x++) {
-          rowSum += occ[row + x];
-          sat[o + x + 1] = sat[po + x + 1] + rowSum;
-        }
+        const o = (y + 1) * SW + 1, po = y * SW + 1, row = y * W;
+        for (let x = 0; x < W; x++) { rowSum += occ[row + x]; sat[o + x] = sat[po + x] + rowSum; }
       }
     }
 
     count(x, y, r) {
       const W = this.W, H = this.H, SW = W + 1, sat = this.sat;
-      const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r);
-      const x1 = Math.min(W, x + r + 1), y1 = Math.min(H, y + r + 1);
+      const x0 = x - r < 0 ? 0 : x - r, y0 = y - r < 0 ? 0 : y - r;
+      const x1 = x + r + 1 > W ? W : x + r + 1, y1 = y + r + 1 > H ? H : y + r + 1;
       return sat[y1 * SW + x1] - sat[y0 * SW + x1] - sat[y1 * SW + x0] + sat[y0 * SW + x0];
     }
 
     growShrink() {
-      const p = this.p, W = this.W, H = this.H, chem = this.chem, occ = this.occ, wall = this.wall;
+      const p = this.p, W = this.W, H = this.H, chem = this.chem, occ = this.occ, type = this.type;
       this.buildSat();
-      const foodRef = p.foodEmit * 4;
+      const invFoodRef = 1 / (p.foodEmit * 4);
       for (let i = this.n - 1; i >= 0; i--) {
         const x = this.ax[i] | 0, y = this.ay[i] | 0;
-        const ci = y * W + x;
-        const fed = Math.min(1, Math.max(0, chem[ci]) / foodRef);
+        const cv = chem[y * W + x];
+        const fed = cv <= 0 ? 0 : Math.min(1, cv * invFoodRef);
 
-        const c5 = this.count(x, y, 2) - 1;
-        if (c5 > p.crowd && Math.random() < p.shrink) { this.removeAgent(i); continue; }
+        if (this.count(x, y, 2) - 1 > p.crowd && Math.random() < p.shrink) { this.removeAgent(i); continue; }
         if (p.hunger > 0 && Math.random() < p.hunger * (1 - fed)) { this.removeAgent(i); continue; }
 
         if (!this.moved[i] || this.n >= p.maxAgents) continue;
         const c9 = this.count(x, y, 4) - 1;
         if (c9 < 1 || c9 > 10) continue;
         if (Math.random() >= p.growth + p.growthFood * fed) continue;
-        // divide into a random free neighbour cell
         const k0 = (Math.random() * 8) | 0;
         for (let k = 0; k < 8; k++) {
-          const d = (k0 + k) & 7;
-          const dx = [1, 1, 0, -1, -1, -1, 0, 1][d], dy = [0, 1, 1, 1, 0, -1, -1, -1][d];
-          const nx = x + dx, ny = y + dy;
+          const d = (k0 + k) & 7, nx = x + NB_DX[d], ny = y + NB_DY[d];
           if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
           const ni = ny * W + nx;
-          if (occ[ni] || wall[ni]) continue;
+          if (occ[ni] || type[ni] === T_WALL) continue;
           this.addAgent(nx + 0.5, ny + 0.5);
           break;
         }
       }
     }
 
+    // rotation by matrices accumulates float error; keep direction vectors unit length
+    renormalize() {
+      const dx = this.dx, dy = this.dy;
+      for (let i = 0; i < this.n; i++) { const l = 1 / Math.hypot(dx[i], dy[i]); dx[i] *= l; dy[i] *= l; }
+    }
+
     step() {
       const p = this.p;
-      this.emit();
+      // The chemical field changes slowly: update it every other step. Emitting and
+      // decaying at the same half rate keeps its spatial range and strength unchanged.
+      if ((this.t & 1) === 0) {
+        this.emit();
+        this.diffuse(this.chem, 1, 1 - p.chemDecay);
+      }
+      this.diffuse(this.trail, p.trailDiff, 1 - p.trailDecay, this.scent, this.chem, p.chemW);
       this.moveAgents();
-      this.diffuse(this.trail, p.trailDiff, 1 - p.trailDecay);
-      this.diffuse(this.chem, 1, 1 - p.chemDecay);
       if (this.t % 4 === 0) this.growShrink();
+      if (this.t % 256 === 0) this.renormalize();
       this.t++;
     }
   }

@@ -44,6 +44,17 @@ body { display: flex; }
   cursor: none;
 }
 
+#cursor {
+  position: fixed; z-index: 10;
+  border: 1px solid; border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0.75;
+}
+#cursor[hidden] { display: none; }
+
+.error { color: var(--poison); text-transform: uppercase; letter-spacing: 0.12em; }
+
 #status, #hint {
   position: absolute; bottom: 10px;
   font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em;
