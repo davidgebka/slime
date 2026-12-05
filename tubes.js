@@ -6,6 +6,7 @@
   'use strict';
 
   const T_WALL = 1, T_FOOD = 2, T_POISON = 3; // must match sim.js
+  const D_MIN = 1e-4;                         // residual conductivity of a starved tube
   // grounding: keeps the system positive definite. Must stay tiny: summed over
   // all nodes it competes with long paths, and current would leak to ground.
   const EPS = 1e-7;
@@ -311,7 +312,11 @@
             if (l >= 1) { D[j] = 0; continue; }                 // poison destroys tubes
             // semi-implicit Euler: stable for any dt, γ and light level
             const v = (D[j] + dt * qm / (1 + qm)) / (1 + dt * (gamma + ld * l));
-            D[j] = v < 1e-6 ? 0 : v;
+            // a starved tube shrinks to an invisible residue but never to exactly 0: with
+            // conductance 0 it could never carry current again, and a long path cut while
+            // the pressure field is still building up (e.g. in a maze) would stay cut for good.
+            // Only poison, the eraser and clearing remove tubes completely.
+            D[j] = v < D_MIN ? (D[j] > 0 ? D_MIN : 0) : v;
           }
         }
       } else {
@@ -320,7 +325,8 @@
           const D = this.D[d], off = this.off[d];
           for (let j = O; j < e; j++) {
             const l = light[j] > light[j + off] ? light[j] : light[j + off];
-            D[j] = l >= 1 ? 0 : D[j] / (1 + dt * (gamma + ld * l));
+            const v = D[j] / (1 + dt * (gamma + ld * l));
+            D[j] = l >= 1 ? 0 : v < D_MIN ? (D[j] > 0 ? D_MIN : 0) : v;
           }
         }
       }

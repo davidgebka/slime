@@ -185,6 +185,13 @@
     $$('#scale button').forEach((b) => b.onclick = () => { state.scale = +b.dataset.scale; markScale(); init(true); });
     $('#field').onchange = (e) => { renderer.showField = e.target.checked; e.target.blur(); };
     $('#play').onclick = togglePlay;
+    $('#m-play').onclick = togglePlay;
+    $('#panel-toggle').onclick = () => {
+      const open = $('#panel').classList.toggle('open');
+      $('#panel-toggle').setAttribute('aria-expanded', open);
+      // the stage changes size: refit the canvas (the grid stays)
+      requestAnimationFrame(fit);
+    };
     $('#step').onclick = singleStep;
     $('#clear-slime').onclick = () => sim.clearSlime();
     $('#clear-all').onclick = () => sim.clearAll();
@@ -230,7 +237,10 @@
   }
   function togglePlay() { state.running = !state.running; syncPlay(); }
   function singleStep() { state.running = false; syncPlay(); sim.step(); }
-  function syncPlay() { $('#play').innerHTML = state.running ? '❚❚ Pause<kbd>␣</kbd>' : '▶ Start<kbd>␣</kbd>'; }
+  function syncPlay() {
+    $('#play').innerHTML = state.running ? '❚❚ Pause<kbd>␣</kbd>' : '▶ Start<kbd>␣</kbd>';
+    $('#m-play').textContent = state.running ? '❚❚' : '▶';
+  }
 
   // ---- input ------------------------------------------------------------
   function cellPos(e) {
@@ -270,7 +280,7 @@
   const stop = (e) => { state.painting = false; updateCursor(e); };
   canvas.addEventListener('pointerup', stop);
   canvas.addEventListener('pointercancel', stop);
-  canvas.addEventListener('pointerenter', (e) => { cursor.hidden = false; updateCursor(e); });
+  canvas.addEventListener('pointerenter', (e) => { cursor.hidden = e.pointerType === 'touch'; updateCursor(e); });
   canvas.addEventListener('pointerleave', () => cursor.hidden = true);
 
   window.addEventListener('keydown', (e) => {
@@ -316,9 +326,9 @@
     if (now - statusT > 250) {
       statusT = now;
       const tb = sim.tubes && sim.model !== 'agents'
-        ? ` · Röhren <b>${sim.tubes.solveMs.toFixed(1)}ms</b> · Quellen <b>${sim.tubes.active}/${sim.tubes.terminals.length}</b>` : '';
+        ? `<span class="opt"> · Röhren <b>${sim.tubes.solveMs.toFixed(1)}ms</b></span> · Quellen <b>${sim.tubes.active}/${sim.tubes.terminals.length}</b>` : '';
       const ag = sim.model === 'tubes' ? '' : ` · Agenten <b>${sim.n}</b>`;
-      status.innerHTML = `T <b>${pad(sim.t, 6)}</b>${ag}${tb} · FPS <b>${fps}</b> · Schritt <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b>${state.running ? '' : ' · <b>pausiert</b>'}`;
+      status.innerHTML = `T <b>${pad(sim.t, 6)}</b>${ag}${tb}<span class="opt"> · FPS <b>${fps}</b> · Schritt <b>${simMs.toFixed(1)}ms</b> · <b>${sim.W}×${sim.H}</b></span>${state.running ? '' : ' · <b>pausiert</b>'}`;
     }
     requestAnimationFrame(frame);
   }

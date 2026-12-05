@@ -33,6 +33,7 @@ body { display: flex; }
 
 #stage {
   position: relative;
+  overflow: hidden;
   flex: 1;
   display: flex; align-items: center; justify-content: center;
   min-width: 0;
@@ -42,6 +43,7 @@ body { display: flex; }
   display: block;
   image-rendering: pixelated;
   cursor: none;
+  touch-action: none;   /* a finger paints instead of scrolling the page */
 }
 
 #cursor {
@@ -186,3 +188,44 @@ footer {
   line-height: 1.9;
 }
 footer kbd { margin: 0; color: var(--text); }
+
+.mbar { display: none; }
+
+/* ---- touch devices: no keyboard, no hover cursor -------------------- */
+@media (hover: none) {
+  kbd, footer, #hint { display: none; }
+}
+
+/* ---- phones: the dish fills the screen, the panel is a slim bar ------ */
+@media (max-width: 700px) {
+  html, body { height: 100%; }
+  body { flex-direction: column; }
+  #stage { flex: 1; min-height: 0; }
+  #status { left: 8px; bottom: 4px; font-size: 9px; letter-spacing: 0.08em; }
+  #status .opt, #hint { display: none; }
+
+  #panel {
+    width: 100%; height: auto; flex: none;
+    max-height: 46%;
+    border-left: none; border-top: 1px solid var(--line);
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  }
+  header { display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 12px; letter-spacing: 0.24em; flex: 1; }
+  header p { display: none; }
+  .mbar { display: flex; gap: 6px; }
+  .mbar button { min-width: 40px; min-height: 32px; justify-content: center; font-size: 12px; }
+  #panel:not(.open) section, #panel:not(.open) footer { display: none; }
+  #panel.open #panel-toggle { color: var(--slime); border-color: var(--slime); }
+
+  section { margin-top: 10px; padding-top: 8px; }
+  h2 { margin-bottom: 6px; }
+  #scenarios, #tools { grid-template-columns: 1fr 1fr 1fr; }
+  button { padding: 7px 6px; letter-spacing: 0.06em; }
+  #scenario-note, #model-note { min-height: 0; }
+  #model-note { display: none; }
+  .param { margin-top: 6px; }
+  input[type=range] { height: 22px; }
+  input[type=range]::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -6px; }
+  input[type=range]::-moz-range-thumb { width: 12px; height: 12px; }
+}

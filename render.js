@@ -189,7 +189,7 @@ vec3 glossMode(vec2 uv) {
   // ---- walls: rounded, bevelled slabs
   {
     float aa = fwidth(B.b) + 1e-4;
-    float cov = smoothstep(0.5 - aa, 0.5 + aa, B.b);
+    float cov = smoothstep(0.38 - aa, 0.38 + aa, B.b);   // a 3-cell wall peaks at only ~0.56 after blurring
     if (cov > 0.0) {
       vec2 g = vec2(Bx1.b - Bx0.b, By1.b - By0.b) / (2.0 * 0.75);
       float ramp = 1.0 - smoothstep(0.55, 0.95, B.b);         // bevel only near the edge

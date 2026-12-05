@@ -76,6 +76,13 @@ an die Reihe, und das Netz mittelt über alle Paarungen.
 - **Kosten** (gemessen): 2–7 ms pro Aktualisierung, viel am Anfang und wenig, sobald das Netz steht.
   Im kombinierten Modus wird jeden zweiten Simulationsschritt aktualisiert.
 
+### Restdicke
+Eine Röhre ohne Strom verkümmert bis auf eine unsichtbare Restdicke von 10⁻⁴, aber nie auf 0.
+*Erkenntnis aus dem Labyrinth:* Anfangs ist das Druckfeld auf langen Wegen noch nicht aufgebaut,
+und abgelegene Röhren erhalten kurz keinen Strom. Fielen sie auf exakt 0, konnten sie nie wieder
+leiten, und der Weg blieb für immer unterbrochen (Seed 4). Mit Restdicke wachsen sie wieder, sobald
+Strom ankommt. Ganz entfernt werden Röhren nur durch Gift, den Radierer oder Löschen.
+
 ### Licht und Gift
 Wie bei Tero 2010 wirkt der Abstoßer wie Licht: In seinem Feld verkümmern Röhren schneller
 (Abbau `γ + λ·Licht`), und das Netz weicht aus. Gift zerstört Röhren sofort.

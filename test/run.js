@@ -222,8 +222,8 @@ function tubeComponents(T, thr) {
   const comp = new Int32Array(T.P).fill(-1);
   let c = 0;
   for (const g of T.terminals) {
-    if (comp[g[0]] >= 0) continue;
-    const q = [g[0]]; comp[g[0]] = c;
+    if (g.some((j) => comp[j] >= 0)) continue;           // already reached through any of its nodes
+    const q = [...g]; for (const j of g) comp[j] = c;   // a tube may attach to any node of the source
     while (q.length) {
       const j = q.pop();
       for (const d of ['E', 'S', 'SE', 'SW']) {
@@ -248,14 +248,15 @@ test('scenarios are reproducible from their seed', () => {
 });
 
 test('maze: one connected tube between the food sources', () => {
-  const s = scenario('maze', 1);
-  for (let i = 0; i < 1500; i++) s.step();
-  const T = s.tubes;
-  assert(T.terminals.length === 2, `${T.terminals.length} food sources`);
-  assert(tubeComponents(T, 0.09 / s.p.gamma) === 1, 'path between the food sources is broken');
-  let wide = 0;
-  for (const d of ['E', 'S', 'SE', 'SW']) for (let j = T.O; j < T.O + T.G; j++) if (T.open[d][j] && T.D[d][j] > 0.02) wide++;
-  return `${wide} tube edges`;
+  // seed 4 used to break for good: tubes starved early on decayed to exactly 0
+  for (const seed of [1, 4]) {
+    const s = scenario('maze', seed);
+    for (let i = 0; i < 1500; i++) s.step();
+    const T = s.tubes;
+    assert(T.terminals.length === 2, `seed ${seed}: ${T.terminals.length} food sources`);
+    assert(tubeComponents(T, 0.09 / s.p.gamma) === 1, `seed ${seed}: path between the food sources is broken`);
+  }
+  return 'seeds 1 and 4';
 });
 
 test('tokyo: the network connects all cities', () => {

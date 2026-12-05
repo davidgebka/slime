@@ -51,10 +51,12 @@
   function buildMaze(sim, rng) {
     const W = sim.W, H = sim.H;
     const k = sim.tubes ? sim.tubes.k : 5;
-    const cell = Math.max(4 * k, Math.floor(Math.min(W / 24, H / 18)));   // corridors ≈ 3–4 lattice nodes: one tube, no parallel lanes
+    // about 430 maze cells whatever the aspect ratio (portrait phones too);
+    // corridors ≥ 4 lattice nodes wide: one tube, no parallel lanes
+    const cell = Math.max(4 * k, Math.floor(Math.sqrt(W * H / 432)));
     const cols = Math.floor((W - 4) / cell), rows = Math.floor((H - 4) / cell);
     const ox = Math.floor((W - cols * cell) / 2), oy = Math.floor((H - rows * cell) / 2);
-    const wr = Math.max(1.5, cell * 0.07);                                 // wall half-thickness
+    const wr = Math.max(2, cell * 0.08);   // wall half-thickness: ≥ 5 cells wide, still solid after blurring
 
     // walls[0][y][x]: wall right of (x,y); walls[1][y][x]: wall below (x,y)
     const right = [], down = [];
@@ -179,7 +181,7 @@
     for (let k = 0; k < 7; k++) {
       const a = k / 7 * Math.PI * 2 + 0.3 + (rng() - 0.5) * 0.4;
       const rr = R * (0.6 + 0.4 * rng());
-      disc(sim, cx + Math.cos(a) * rr * (W / H > 1.3 ? 1.5 : 1), cy + Math.sin(a) * rr, fr, T_FOOD);
+      disc(sim, cx + Math.cos(a) * rr * (W / H > 1.3 ? 1.5 : 1), cy + Math.sin(a) * rr * (H / W > 1.3 ? 1.5 : 1), fr, T_FOOD);
     }
     commit(sim);
     sim.forDisc(cx, cy, fr * 2, (x, y) => { if (rng() < 0.5) sim.addAgent(x + rng(), y + rng(), rng() * Math.PI * 2); });
