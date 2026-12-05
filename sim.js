@@ -73,6 +73,10 @@
     waveLen: 1,        // contraction wavelength in body lengths (Alim et al. 2013)
     shearDelay: 120,   // seconds the tube radius lags behind the shear (Marbach et al. 2023)
     pressure: 0.3,     // a full reserve speeds up growth at the margin
+    whole: 1,          // keep the body in one piece (digital topology, see cuts())
+    wholeMove: 0,      // … also when moving off ground with at least this much slime (0: always, >1: never)
+    split: 0.35,       // a bridge may tear if both halves keep at least this share of the body
+    tipRetract: 8,     // strand ends on old slime are resorbed this much faster
     tear: 0.05,        // chance that a loop strand without a tube may tear (bridges never do)
     turnover: 0.03,    // the rear on old slime is resorbed and its mass streams to the front
     starve: 0.03,      // extra resorption while the reserve is used up
@@ -343,7 +347,9 @@
             }
             if (c - 1 < coh) ni = -1;   // minus the mover itself, which is adjacent
             // and do not tear the body apart by leaving
-            else if (this.cuts(x | 0, y | 0, ni)) ni = -1;
+            // the fluid front on fresh agar may pinch off pieces; on old slime (strands and
+            // rear) a move must not tear the body
+            else if (this.mucus[oi] >= p.wholeMove && this.holds(x | 0, y | 0) && this.cuts(x | 0, y | 0, ni)) ni = -1;
           }
         }
         if (ni < 0) {
@@ -404,7 +410,10 @@
         // Jones: being near food (its scent) feeds. Plasmodium: only real contact with food
         // does; a scent that diffuses under a barrier must not count as a meal
         let fed = bio ? this.touchesFood(x, y) : cv <= 0 ? 0 : Math.min(1, cv * invFoodRef);
-        const tf = tube[y * W + x] * feed;   // tubes carry nutrients from the food sources
+        // tubes carry nutrients from the food sources (plasmodium: only in a part of the
+        // network that reaches food; pumping alone moves protoplasm, not nutrients)
+        let tf = tube[y * W + x] * feed;
+        if (bio && tf > 0 && !this.tubes.nodeFed[this.tubes.nodeAt(x, y)]) tf = 0;
         if (tf > fed) fed = tf > 1 ? 1 : tf;
 
         // crowding kills in Jones' model; a single cell does not lose mass by being dense
@@ -412,10 +421,13 @@
         // Jones: random death away from food. Plasmodium (mass budget): away from food the rear
         // on old, slime-covered ground is resorbed and its mass returns to the reserve, from
         // which the front grows, so the plasmodium migrates instead of thinning out
-        const pd = bio
+        let pd = bio
           ? (p.turnover * mucus[y * W + x] + p.starve * starving) * (1 - fed)
           : p.hunger * (1 - fed);
-        if (pd > 0 && random() < pd && !(bio && this.cuts(x, y, -1) && !this.mayTear(x, y))) {
+        // the loose end of a strand on old slime is reeled in quickly (its protoplasm
+        // streams back into the body); a growing tip on fresh agar hardly has slime
+        if (bio && pd > 0 && this.count(x, y, 1) <= 2) pd *= p.tipRetract;
+        if (pd > 0 && random() < pd && !(bio && this.holds(x, y) && this.cuts(x, y, -1) && !this.mayTear(x, y))) {
           this.die(i, bio); continue;
         }
 
@@ -511,16 +523,31 @@
       }
       return n8 > 1;
     }
+    // where the body is held together: everywhere (whole 1), or only in parts of the
+    // network that reach food (whole 2): a starving explorer may divide
+    holds(x, y) {
+      const w = this.p.whole;
+      return w === 1 || (w === 2 && this.tubes && this.tubes.nodeFed[this.tubes.nodeAt(x, y)] === 1)
+        || (w === 3 && this.tube[y * this.W + x] > 0.15);
+    }
+
     // A strand that closes a loop may tear when it carries no tube: unused connections are
     // pruned (Tero's adaptation). A bridge whose loss would split the body never tears.
     mayTear(x, y) {
-      const t = this.tube[y * this.W + x];
+      // only tubes that carry nutrients (a piece of the network reaching food) protect
+      const T = this.tubes, t = T && T.nodeFed[T.nodeAt(x, y)] ? this.tube[y * this.W + x] : 0;
       if (t >= 0.15 || random() >= this.p.tear * (1 - t / 0.15)) return false;
-      return this.closesLoop(x, y, 3000);
+      const reached = this.closesLoop(x, y, this.n, 0);
+      if (reached < 0) return true;   // a loop: the body stays in one piece
+      const other = this.closesLoop(x, y, this.n, this.lastUnreached);
+      // a bridge: a plasmodium may split into two viable halves, but does not pinch off
+      // small pieces (real plasmodia divide, e.g. when pulled two ways)
+      const small = Math.min(reached, other < 0 ? 0 : other);
+      return this.p.split > 0 && small >= this.p.split * this.n;
     }
-    // are all occupied neighbours of (x, y) still connected without it? (bounded search:
-    // a very long loop counts as a bridge)
-    closesLoop(x, y, budget) {
+    // are all occupied neighbours of (x, y) still connected without it? -1 if so, else the
+    // size of the piece reached from the first neighbour (bounded search)
+    closesLoop(x, y, budget, from) {
       const W = this.W, H = this.H, occ = this.occ, c0 = y * W + x;
       if (!this.mark || this.mark.length !== occ.length) { this.mark = new Int32Array(occ.length); this.stamp = 0; }
       const mark = this.mark, st = this.stack || (this.stack = []);
@@ -530,9 +557,10 @@
         const nx = x + NB_DX[d], ny = y + NB_DY[d];
         if (nx >= 0 && ny >= 0 && nx < W && ny < H && occ[ny * W + nx]) nbs.push(ny * W + nx);
       }
-      if (nbs.length < 2) return true;
-      mark[c0] = s; mark[nbs[0]] = s;
-      st.length = 0; st.push(nbs[0]);
+      if (nbs.length < 2) return -1;
+      const first = nbs[from] !== undefined ? nbs[from] : nbs[0];
+      mark[c0] = s; mark[first] = s;
+      st.length = 0; st.push(first);
       let left = nbs.length - 1, n = 0;
       while (st.length && n++ < budget) {
         const c = st.pop(), cx = c % W, cy = (c / W) | 0;
@@ -542,11 +570,14 @@
           const k = ny * W + nx;
           if (!occ[k] || mark[k] === s) continue;
           mark[k] = s;
-          for (let j = 1; j < nbs.length; j++) if (nbs[j] === k) { if (--left === 0) return true; }
+          for (let j = 0; j < nbs.length; j++) if (nbs[j] === k && k !== first) { if (--left === 0) return -1; }
           st.push(k);
         }
       }
-      return false;
+      // remember a neighbour on the other side, for measuring that piece too
+      this.lastUnreached = 0;
+      for (let j = 0; j < nbs.length; j++) if (mark[nbs[j]] !== s) { this.lastUnreached = j; break; }
+      return n;   // cells reached from the first neighbour without closing the loop
     }
 
     die(i, bio) {

@@ -50,6 +50,7 @@
       this.foodNode = new Uint8Array(P);
       this.pumpTurn = 0;
       this.lo = this.O; this.hi = this.O + this.G;   // solver row range
+      this.nodeFed = new Uint8Array(P);   // node belongs to a piece of the network that touches food
       this.comp = new Int32Array(P); this.compStack = new Int32Array(P);   // pieces of the network
       // the contraction wave: origin and axis in cells, wave number (rad per cell)
       this.wave = { ox: 0, oy: 0, ax: 1, ay: 0, kw: 0, on: false };
@@ -69,6 +70,8 @@
           this.cy[j] = Math.min(H - 1, gy * k + (k >> 1)) + 0.5;
         }
     }
+
+    nodeAt(x, y) { return ((y / this.k) | 0) * this.GW + ((x / this.k) | 0) + this.O; }
 
     // ---- topology ------------------------------------------------------------
     // walls changed: blocked nodes and edges (expensive, only on wall edits)
@@ -319,6 +322,8 @@
       const O = this.O, e = O + this.G, GW = this.GW, comp = this.comp, st = this.compStack;
       const C = this.C, ac = this.ac, as = this.as, cover = this.cover;
       comp.fill(-1);
+      const fed = this.nodeFed, food = this.foodNode;
+      fed.fill(0);
       const nb = [1, -1, GW, -GW, GW + 1, -GW - 1, GW - 1, -GW + 1];
       const edge = (j, k) => {   // conductance between j and neighbour slot k
         switch (k) {
@@ -334,10 +339,11 @@
         let top = 0, w = 0, sc = 0, ss = 0, n = 0;
         st[top++] = j0; comp[j0] = id;
         // first pass: collect the piece and its sums
-        let head = 0;
+        let head = 0, hasFood = 0;
         while (head < top) {
           const j = st[head++];
           n++; w += cover[j]; sc += ac[j]; ss += as[j];
+          if (food[j] && cover[j] > 0.05) hasFood = 1;
           for (let k = 0; k < 8; k++) {
             const m = j + nb[k];
             if (m < O || m >= e || comp[m] >= 0 || edge(j, k) <= 0) continue;
@@ -345,6 +351,7 @@
           }
         }
         // a piece too small to pump, or isolated nodes, get no source at all
+        if (hasFood) for (let i = 0; i < top; i++) fed[st[i]] = 1;
         if (n < 3 || w <= 0) { for (let i = 0; i < top; i++) ac[st[i]] = as[st[i]] = 0; }
         else {
           const mc = sc / w, ms = ss / w;
