@@ -94,6 +94,9 @@
     // ---- agents -----------------------------------------------------------
     addAgent(x, y, a) {
       const W = this.W, H = this.H;
+      // positions are stored as float32: derive the cell from the stored value,
+      // or e.g. 79.99999999 is marked in cell 79 but stored as 80.0
+      x = Math.fround(x); y = Math.fround(y);
       if (this.n >= this.p.maxAgents || !(x >= 0 && y >= 0 && x < W && y < H)) return false;
       const ci = (y | 0) * W + (x | 0);
       if (this.occ[ci] || this.type[ci] === T_WALL) return false;
@@ -170,13 +173,19 @@
       if (tubes && t === T_EMPTY) tubes.paintDisc(cx, cy, r, 0);   // cut tubes
     }
 
-    clearSlime() { this.n = 0; this.occ.fill(0); this.trail.fill(0); this.version++; }
+    clearSlime() {
+      this.n = 0; this.occ.fill(0); this.trail.fill(0); this.version++;
+      if (this.tubes && this.model !== 'agents') this.tubes.clear();   // tubes are slime too
+    }
 
     clearAll() {
       this.clearSlime();
       this.type.fill(0); this.food.fill(0); this.chem.fill(0); this.open.fill(1);
       this.t = 0; this.sourcesDirty = true; this.version++; this.mapVersion++; this.wallVersion++;
-      if (this.tubes) this.tubes.clear();
+      if (this.tubes) {
+        // tube mode starts like Tero's experiment: the whole dish covered by a lattice
+        if (this.model === 'tubes') this.tubes.resetLattice(); else this.tubes.clear();
+      }
     }
 
     // ---- fields -----------------------------------------------------------
@@ -265,7 +274,7 @@
         else if (R > L) turn = 1;
         if (turn !== 0) { const nc = c * cR - turn * s * sR; s = s * cR + turn * c * sR; c = nc; }
 
-        const nx = x + c * SS, ny = y + s * SS;
+        const nx = Math.fround(x + c * SS), ny = Math.fround(y + s * SS);   // as stored (float32)
         const oi = (y | 0) * W + (x | 0);
         let ni = -1;
         if (nx >= 0 && ny >= 0 && nx < W && ny < H) {

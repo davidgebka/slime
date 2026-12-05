@@ -1,0 +1,214 @@
+// Behavioural tests for the simulation core. No dependencies: `node test/run.js`
+'use strict';
+const { Sim, T_WALL, T_FOOD, T_EMPTY } = require('../sim.js');
+
+let failed = 0;
+const results = [];
+function test(name, fn) {
+  const t0 = Date.now();
+  try { const info = fn(); results.push(`  ok    ${name}${info ? ' – ' + info : ''} (${Date.now() - t0} ms)`); }
+  catch (e) { failed++; results.push(`  FAIL  ${name}: ${e.message}`); }
+  console.log(results[results.length - 1]);
+}
+const assert = (c, msg) => { if (!c) throw new Error(msg); };
+
+// deterministic Math.random so failures are reproducible
+let seed = 12345;
+Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+function wallWithGap(s, x, gapY0, gapY1) {
+  for (let y = 0; y < s.H; y++) if (y < gapY0 || y > gapY1) s.paint('wall', x, y, 3);
+}
+
+// ---------------------------------------------------------------- agents
+test('agents never stand on walls and stay inside the grid', () => {
+  const s = new Sim(200, 150);
+  wallWithGap(s, 100, 60, 90);
+  s.paint('seed', 50, 75, 12);
+  s.paint('food', 160, 75, 5);
+  for (let i = 0; i < 1500; i++) s.step();
+  for (let i = 0; i < s.n; i++) {
+    const x = s.ax[i], y = s.ay[i];
+    assert(x >= 0 && y >= 0 && x < s.W && y < s.H, `agent outside grid at ${x},${y}`);
+    assert(s.type[(y | 0) * s.W + (x | 0)] !== T_WALL, `agent on wall at ${x},${y}`);
+  }
+  return `${s.n} agents`;
+});
+
+test('occupancy grid matches agent positions (one agent per cell)', () => {
+  const s = new Sim(160, 120);
+  s.paint('seed', 80, 60, 15);
+  s.paint('food', 20, 20, 4);
+  for (let i = 0; i < 800; i++) s.step();
+  const seen = new Uint8Array(s.W * s.H);
+  for (let i = 0; i < s.n; i++) {
+    const c = (s.ay[i] | 0) * s.W + (s.ax[i] | 0);
+    assert(!seen[c], 'two agents in one cell');
+    seen[c] = 1;
+  }
+  let occ = 0;
+  for (let c = 0; c < s.occ.length; c++) { occ += s.occ[c]; assert(s.occ[c] === seen[c], 'occ out of sync'); }
+  return `${occ} cells occupied`;
+});
+
+test('trail and scent do not leak through walls', () => {
+  const s = new Sim(120, 80);
+  for (let y = 0; y < s.H; y++) s.paint('wall', 60, y, 2);
+  s.trail.fill(0);
+  for (let y = 0; y < s.H; y++) for (let x = 0; x < 50; x++) s.trail[y * s.W + x] = 100;
+  for (let i = 0; i < 300; i++) s.diffuse(s.trail, 0.6, 0.999);
+  let right = 0;
+  for (let y = 0; y < s.H; y++) for (let x = 64; x < s.W; x++) right += s.trail[y * s.W + x];
+  assert(right === 0, `trail leaked: ${right}`);
+});
+
+test('poison kills agents that walk into it', () => {
+  const s = new Sim(100, 100);
+  s.paint('poison', 50, 50, 20);
+  s.paint('seed', 50, 50, 30);
+  s.p.growth = 0; s.p.growthFood = 0;
+  const before = s.n;
+  for (let i = 0; i < 200; i++) s.step();
+  let inside = 0;
+  for (let i = 0; i < s.n; i++) if (Math.hypot(s.ax[i] - 50, s.ay[i] - 50) < 18) inside++;
+  assert(inside === 0, `${inside} agents survive inside poison`);
+  return `${before} → ${s.n} agents`;
+});
+
+test('food gets eaten and disappears', () => {
+  const s = new Sim(80, 80);
+  s.paint('food', 40, 40, 3);
+  s.p.eat = 0.05;
+  s.paint('seed', 40, 40, 8);
+  let food0 = 0; for (let c = 0; c < s.type.length; c++) if (s.type[c] === T_FOOD) food0++;
+  for (let i = 0; i < 2000; i++) s.step();
+  let food1 = 0; for (let c = 0; c < s.type.length; c++) if (s.type[c] === T_FOOD) food1++;
+  assert(food1 < food0, `food not consumed (${food0} → ${food1})`);
+  return `${food0} → ${food1} food cells`;
+});
+
+test('slime does not crawl along the grid border', () => {
+  const W = 300, H = 220, s = new Sim(W, H);
+  s.paint('seed', W / 2, H / 2, 8);
+  for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283; s.paint('food', W / 2 + Math.cos(a) * 110, H / 2 + Math.sin(a) * 75, 4); }
+  for (let i = 0; i < 4000; i++) s.step();
+  let edge = 0;
+  for (let i = 0; i < s.n; i++) { const x = s.ax[i], y = s.ay[i]; if (x < 4 || y < 4 || x > W - 4 || y > H - 4) edge++; }
+  const share = edge / Math.max(1, s.n);
+  assert(share < 0.12, `${(share * 100).toFixed(1)}% of agents on the border`);
+  return `${(share * 100).toFixed(1)}% on border`;
+});
+
+// ---------------------------------------------------------------- tubes
+test('PCG solves the Kirchhoff system accurately', () => {
+  const s = new Sim(200, 150);
+  s.paint('food', 30, 30, 6); s.paint('food', 170, 120, 6); s.paint('food', 170, 30, 6);
+  s.setModel('tubes');
+  const T = s.tubes;
+  // random conductivities
+  for (const d of ['E', 'S', 'SE', 'SW']) for (let j = 0; j < T.P; j++) if (T.open[d][j]) T.D[d][j] = 0.05 + Math.random();
+  s.p.iters = 2000;
+  T.update();                       // assembles C and solves for one inlet
+  const inlet = (T.turn - 1) % T.terminals.length;
+  const p = T.pressure[inlet], Ap = new Float64Array(T.P);
+  T.matvec(p, Ap);
+  let rr = 0, bb = 0;
+  for (let j = T.O; j < T.O + T.G; j++) { rr += (Ap[j] - T.b[j]) ** 2; bb += T.b[j] ** 2; }
+  const rel = Math.sqrt(rr / bb);
+  assert(rel < 2e-3, `relative residual ${rel}`);
+  return `residual ${rel.toExponential(1)}, ${T.iterations} iterations`;
+});
+
+test('flow is conserved: inlet current reaches the outlets', () => {
+  const s = new Sim(200, 150);
+  s.paint('food', 30, 75, 6); s.paint('food', 170, 75, 6);
+  s.setModel('tubes');
+  const T = s.tubes;
+  s.p.iters = 2000;
+  T.update();
+  const inlet = (T.turn - 1) % 2, out = 1 - inlet, p = T.pressure[inlet];
+  // net current leaving the outlet nodes through tubes
+  const outNodes = new Set(T.terminals[out]);
+  let q = 0;
+  for (const d of ['E', 'S', 'SE', 'SW']) {
+    const C = T.C[d], off = T.off[d];
+    for (let j = T.O; j < T.O + T.G; j++) {
+      const a = outNodes.has(j), b = outNodes.has(j + off);
+      if (a === b || !C[j]) continue;
+      const flow = C[j] * (p[j] - p[j + off]);   // from j to j+off
+      q += a ? -flow : flow;                      // into the outlet group
+    }
+  }
+  assert(Math.abs(q - 1) < 0.01, `outlet receives ${q.toFixed(4)} of 1`);
+  return `outlet receives ${q.toFixed(4)}`;
+});
+
+test('tube network finds the path through a wall gap', () => {
+  const W = 300, H = 220, s = new Sim(W, H);
+  wallWithGap(s, 150, 160, 195);
+  s.paint('food', 50, 50, 7); s.paint('food', 250, 50, 7);
+  s.setModel('tubes');
+  for (let i = 0; i < 1000; i++) s.step();
+  let gap = 0, onWall = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const v = s.tube[y * W + x];
+    if (v > 0 && s.type[y * W + x] === T_WALL) onWall++;
+    if (v > 0.2 && x === 150 && y >= 160 && y <= 195) gap++;
+  }
+  assert(gap > 0, 'no tube through the gap');
+  assert(onWall === 0, `${onWall} tube cells drawn on walls`);
+  return `${gap} tube cells in the gap`;
+});
+
+test('tube network avoids repellent (light)', () => {
+  const W = 300, H = 160, s = new Sim(W, H);
+  s.paint('food', 40, 80, 7); s.paint('food', 260, 80, 7);
+  s.paint('repel', 150, 80, 10);
+  s.setModel('tubes');
+  for (let i = 0; i < 1200; i++) s.step();
+  let centre = 0, around = 0;
+  for (let y = 0; y < H; y++) for (let x = 145; x < 156; x++) {
+    if (s.tube[y * W + x] < 0.2) continue;
+    if (Math.abs(y - 80) < 8) centre++; else around++;
+  }
+  assert(centre === 0, `${centre} tube cells straight through the light`);
+  assert(around > 0, 'tube network broke instead of going around');
+  return `${around} tube cells around the light`;
+});
+
+test('poison cuts tubes, even when smaller than a lattice node', () => {
+  const W = 300, H = 160, s = new Sim(W, H);
+  s.paint('food', 40, 80, 7); s.paint('food', 260, 80, 7);
+  s.setModel('tubes');
+  for (let i = 0; i < 600; i++) s.step();
+  for (let y = 0; y < H; y += 2) s.paint('poison', 150, y, 1);   // thin poison line
+  for (let i = 0; i < 50; i++) s.step();
+  let crossing = 0;
+  for (let y = 0; y < H; y++) if (s.tube[y * W + 150] > 0.05) crossing++;
+  assert(crossing === 0, `${crossing} tube cells cross the poison line`);
+});
+
+test('adaptation stays stable at extreme settings', () => {
+  const s = new Sim(200, 150);
+  s.paint('food', 30, 75, 6); s.paint('food', 170, 75, 6); s.paint('repel', 100, 40, 12);
+  s.p.tdt = 0.5; s.p.gamma = 3; s.p.flow = 5;
+  s.setModel('tubes');
+  for (let i = 0; i < 300; i++) s.step();
+  for (const d of ['E', 'S', 'SE', 'SW'])
+    for (const v of s.tubes.D[d]) assert(Number.isFinite(v) && v >= 0 && v <= 1 / s.p.gamma + 1e-6, `D out of range: ${v}`);
+});
+
+test('combined: tubes form between reached food sources and feed the slime', () => {
+  const W = 300, H = 220, s = new Sim(W, H);
+  s.paint('seed', W / 2, H / 2, 10);
+  s.paint('food', 90, 110, 6); s.paint('food', 210, 110, 6);
+  s.setModel('combined');
+  for (let i = 0; i < 4000; i++) s.step();
+  let tubes = 0; for (const v of s.tube) if (v > 0.3) tubes++;
+  assert(s.tubes.active >= 2, `only ${s.tubes.active} food sources reached`);
+  assert(tubes > 20, `only ${tubes} tube cells`);
+  return `${tubes} tube cells, ${s.n} agents`;
+});
+
+console.log(failed ? `\n${failed} test(s) failed` : '\nall tests passed');
+process.exit(failed ? 1 : 0);

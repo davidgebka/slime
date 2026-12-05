@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  const T_WALL = 1, T_FOOD = 2; // must match sim.js
+  const T_WALL = 1, T_FOOD = 2, T_POISON = 3; // must match sim.js
   // grounding: keeps the system positive definite. Must stay tiny: summed over
   // all nodes it competes with long paths, and current would leak to ground.
   const EPS = 1e-7;
@@ -32,7 +32,8 @@
       this.nodeOpen = new Uint8Array(P);
       this.cx = new Float32Array(P); this.cy = new Float32Array(P);   // node centres (cells)
       this.cover = new Float32Array(P);
-      this.light = new Float32Array(P);   // 0..1 repellent level per node; 1 also marks poison
+      this.light = new Float32Array(P);   // 0..1 repellent level per node; 1 marks poison
+      this.poison = new Uint8Array(P);    // node contains any poison cell
       this.diag = new Float64Array(P);
       this.b = new Float64Array(P);
       this.r = new Float64Array(P); this.z = new Float64Array(P);
@@ -107,12 +108,13 @@
     rebuildTerminals() {
       const s = this.sim, W = s.W, k = this.k, GW = this.GW, GH = this.GH, O = this.O;
       if (s.sourcesDirty) s.rebuildSources();
-      const isFood = new Uint8Array(this.P), src = s.sources, type = s.type;
+      const isFood = new Uint8Array(this.P), src = s.sources, type = s.type, poison = this.poison;
+      poison.fill(0);
       for (let n = 0; n < src.length; n++) {
-        const i = src[n];
-        if (type[i] !== T_FOOD) continue;
+        const i = src[n], t = type[i];
         const j = (((i / W) | 0) / k | 0) * GW + ((i % W) / k | 0) + O;
-        if (this.nodeOpen[j]) isFood[j] = 1;
+        if (t === T_FOOD && this.nodeOpen[j]) isFood[j] = 1;
+        else if (t === T_POISON) poison[j] = 1;
       }
       const seen = new Uint8Array(this.P), terms = [];
       const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
@@ -191,13 +193,11 @@
 
     // repellent acts like light: tubes in it decay faster; poison nodes destroy tubes
     computeLight() {
-      const s = this.sim, W = s.W, chem = s.chem, type = s.type, O = this.O, k = this.k, light = this.light;
+      const s = this.sim, W = s.W, chem = s.chem, O = this.O, light = this.light, poison = this.poison;
       const ref = 1 / (s.p.repelEmit * 4);
       for (let j = O, e = O + this.G; j < e; j++) {
-        const ci = (this.cy[j] | 0) * W + (this.cx[j] | 0);
-        const c = chem[ci];
-        light[j] = c < 0 ? Math.min(0.99, -c * ref) : 0;
-        if (type[ci] === 3) light[j] = 1;   // T_POISON
+        const c = chem[(this.cy[j] | 0) * W + (this.cx[j] | 0)];
+        light[j] = poison[j] ? 1 : c < 0 ? Math.min(0.99, -c * ref) : 0;
       }
     }
 
@@ -303,7 +303,8 @@
             const qm = mu === 1 ? q : Math.pow(q, mu);
             const l = light[j] > light[j + off] ? light[j] : light[j + off];
             if (l >= 1) { D[j] = 0; continue; }                 // poison destroys tubes
-            const v = D[j] + dt * (qm / (1 + qm) - (gamma + ld * l) * D[j]);
+            // semi-implicit Euler: stable for any dt, γ and light level
+            const v = (D[j] + dt * qm / (1 + qm)) / (1 + dt * (gamma + ld * l));
             D[j] = v < 1e-6 ? 0 : v;
           }
         }
@@ -313,7 +314,7 @@
           const D = this.D[d], off = this.off[d];
           for (let j = O; j < e; j++) {
             const l = light[j] > light[j + off] ? light[j] : light[j + off];
-            D[j] = l >= 1 ? 0 : D[j] * (1 - dt * (gamma + ld * l));
+            D[j] = l >= 1 ? 0 : D[j] / (1 + dt * (gamma + ld * l));
           }
         }
       }

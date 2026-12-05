@@ -29,6 +29,9 @@ Hintergründe: [RESEARCH.md](RESEARCH.md) · Röhrenmodell und Kopplung: [TUBES.
 | `F` | Duftfeld ein/aus |
 | `C` | Pilz entfernen |
 
+## Tests
+`node test/run.js` – Verhaltenstests für Agenten und Röhrennetz (ohne Abhängigkeiten).
+
 ## Dateien
 - `sim.js` – Simulation (ohne DOM, auch in Node testbar)
 - `tubes.js` – Röhrennetz: Gitter, PCG-Löser, Röhrenanpassung, Kopplung
