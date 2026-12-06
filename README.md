@@ -1,23 +1,39 @@
 # PHYSARUM
 
-Interaktive Schleimpilz-Simulation im Browser mit drei Modellen:
+Interaktive Schleimpilz-Simulation im Browser mit vier Modellen:
 
+- **Plasmodium** – der lebende Organismus: ein Zellkörper mit Massenbilanz, Schleimspur als Gedächtnis, Pumpströmung, zwei Nährstoffen, Signalstoff und Röhrengedächtnis, Gewöhnung an Bitterstoffe, Vorwegnahme periodischer Kälte, Temperatur, Luftfeuchte und Licht, Sklerotium und Sporangien, physikalischem Maßstab und Uhr (in Arbeit, siehe [ROADMAP.md](ROADMAP.md))
 - **Agenten** – Agentenmodell nach Jones 2010, Wachstum/Schrumpfen nach Jones & Adamatzky
 - **Röhren** – adaptives Röhrennetz nach Tero et al. 2007/2010 (Fluss, Kirchhoff, Röhrenanpassung)
 - **Kombi** – Agenten erkunden, Röhren optimieren den Transport und lenken die Agenten zurück
 
-Hintergründe: [RESEARCH.md](RESEARCH.md) · Röhrenmodell und Kopplung: [TUBES.md](TUBES.md)
+Hintergründe: [RESEARCH.md](RESEARCH.md) · Röhrenmodell und Kopplung: [TUBES.md](TUBES.md) ·
+Biologie und Quellen: [SCIENCE.md](SCIENCE.md) · Versuche: [EXPERIMENTS.md](EXPERIMENTS.md) · Stand und Plan: [ROADMAP.md](ROADMAP.md)
 
 **Start:** `index.html` im Browser öffnen – kein Build, keine Abhängigkeiten. Benötigt WebGL2.
 
 ## Szenarien
 | Szenario | Modell | Vorbild |
 |---|---|---|
-| **Petrischale** | Agenten | Pilz in der Mitte, Futter ringsum |
+| **Petrischale** | Plasmodium | Pilz in der Mitte, Futter ringsum: der Körper findet die Quellen und verbindet sie zu einem Adernetz |
 | **Labyrinth** | Röhren | Nakagaki et al. 2000: Der Pilz füllt das Labyrinth und zieht sich auf den kürzesten Weg zurück |
 | **Tokio** | Röhren | Tero et al. 2010: 27 Städte als Futter, Meer als Wand, Berge im Westen als Licht |
 | **Voronoi** | Agenten | Jones & Adamatzky: Abstoßer teilen die Fläche, der Pilz bleibt auf den Mittellinien |
+| **U-Falle** | Plasmodium | Reid et al. 2012: Glukose hinter einer U-förmigen Barriere; die eigene Schleimspur hilft beim Ausbruch |
+| **Diät** | Plasmodium | Dussutour et al. 2010: eiweiß- und zuckerreiches Futter im Wechsel; der Körper mischt sich seine Kost |
+| **Diät −** | Plasmodium | Kontrolle: nur zuckerreiches Futter |
+| **U-Falle +** | Plasmodium | dieselbe Falle auf schleimbedecktem Agar: das Gedächtnis ist überdeckt |
+| **Brücke** | Plasmodium | Boisseau et al. 2016: der einzige Weg zum Futter führt über eine Brücke mit Chinin; der ungewöhnte Pilz zögert |
+| **Brücke +** | Plasmodium | derselbe Aufbau mit einem an Chinin gewöhnten Pilz: er überquert die Brücke etwa so schnell wie ohne Bitterstoff |
+| **Kälterhythmus** | Plasmodium | Saigusa et al. 2008: drei Kälteschübe im Abstand von 60 min in einer schmalen Bahn; danach bremst der Pilz von selbst, wenn der nächste fällig wäre |
+| **Licht** | Röhren | Nakagaki et al. 2007: Licht über dem geraden Weg zwischen zwei Futterquellen; das Netz nimmt den längeren, dunklen Weg |
+| **Licht −** | Röhren | Kontrolle ohne Licht: die gerade Verbindung |
 | **Leer** | – | leere Schale |
+
+Protokoll, Ergebnis und Abweichungen jedes Versuchs: [EXPERIMENTS.md](EXPERIMENTS.md).
+Das Panel **Messwerte** zeigt laufend Fläche, erkundete Fläche, Biomasse, Front-Geschwindigkeit
+und die Netzmaße nach Tero et al. 2010 (Kosten und Umweg gegen den minimalen Spannbaum,
+Ausfallsicherheit).
 
 Jedes Szenario wird aus einem **Seed** gebaut, und auch der Lauf ist damit reproduzierbar. Der Seed
 steht in der Adresse (z. B. `index.html#maze-1234`), so dass sich ein Lauf weitergeben lässt.
@@ -52,14 +68,14 @@ Umschalten mit `P` oder dem Knopf oben. Die Wahl wird gespeichert und steht in d
 ## Bedienung
 | Taste | Funktion |
 |---|---|
-| `1`–`6` | Impfen · Futter · Gift · Abstoßer · Wand · Radierer |
+| `1`–`8` | Impfen · Futter · Gift · Abstoßer · Chinin · Koffein · Wand · Radierer |
 | Rechtsklick | radieren |
 | `[` `]` | Pinselgröße |
 | `Leertaste` | Pause / Start |
 | `.` | Einzelschritt |
 | `M` | Ansicht wechseln (Pixel → Körper → Glanz → Foto) |
 | `G` | in der Ansicht Foto: Agar statt schwarzem Grund |
-| `T` | Modell wechseln (Agenten → Röhren → Kombi) |
+| `T` | Modell wechseln (Plasmodium → Agenten → Röhren → Kombi) |
 | `F` | Duftfeld ein/aus |
 | `C` | Pilz entfernen |
 | `N` | Szenario neu würfeln |
@@ -67,10 +83,12 @@ Umschalten mit `P` oder dem Knopf oben. Die Wahl wird gespeichert und steht in d
 
 ## Tests
 `node test/run.js` – Verhaltenstests für Agenten, Röhrennetz und Szenarien (ohne Abhängigkeiten).
+Auswertungs-Skripte für längere Versuchsreihen liegen in `tools/` (siehe [ROADMAP.md](ROADMAP.md)).
 
 ## Dateien
 - `sim.js` – Simulation (ohne DOM, auch in Node testbar)
 - `tubes.js` – Röhrennetz: Gitter, PCG-Löser, Röhrenanpassung, Kopplung
+- `metrics.js` – Messwerte und Netzmaße (Tero 2010) für das Laborpanel, ohne DOM
 - `scenarios.js` – Szenarien (Labyrinth, Tokio, Voronoi …) mit Seed
 - `render.js` – WebGL2-Darstellung (Shader für Pixel, Körper, Glanz, Schema und Foto)
 - `content.js` – alle Texte und Bedienelemente (Beschriftung, Symbol, Einheit getrennt)

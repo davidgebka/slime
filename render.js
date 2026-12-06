@@ -65,13 +65,47 @@ void main() {
 precision highp float;
 in vec2 vUv;
 out vec4 o;
-uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus;
+uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus, uFoodP, uSpore, uBitter, uSig;
+uniform vec3 cQuinine, cCaffeine, cSignal;
+// wall-softening signal carried in the tubes (Alim et al. 2017): 0..1
+float signalAt(vec2 uv) { return texture(uSig, uv).r; }
+// food colour by protein share (Dussutour et al. 2010): balanced food (P:C 2:1) keeps the
+// theme's food colour, protein-rich food turns amber, carbohydrate-rich food cool white
+vec3 foodTint(vec3 c, vec2 uv) {
+  float p = clamp((texture(uFoodP, uv).r - 0.67) / 0.33, -1.0, 1.0);
+  return p > 0.0 ? mix(c, c * vec3(1.0, 0.74, 0.42), 0.75 * p) : mix(c, c * vec3(0.9, 0.96, 1.06), -0.6 * p);
+}
 uniform vec2 uSim;
 uniform int uMode;
 uniform float uField, uFieldRef, uTime, uAgentVis, uTubeVis;
+// plasmodium: the peristaltic contraction wave (origin, wave vector in cells, phase, amplitude)
+uniform vec4 uWave;
+uniform float uWavePh, uWaveAmp;
+float wave(vec2 uv) {
+  return uWaveAmp * sin(uWavePh - dot(uv * uSim - uWave.xy, uWave.zw));
+}
 uniform vec3 cSlime, cFood, cPoison, cRepel, cWall, cWallEdge;
 // theme: ground of the dark views, paper and ink of the schema, dark-field finish (vignette, grain)
 uniform vec3 cGround, cPaper, cInk;
+// sporangia: dark, round heads on the dried-out plasmodium
+uniform vec3 cSpore;
+vec3 sporangia(vec3 col, vec2 uv) {
+  float s = texture(uSpore, uv).r;
+  if (s < 0.02) return col;
+  vec2 e = 1.0 / uSim;
+  vec2 g = vec2(texture(uSpore, uv + vec2(e.x, 0.0)).r - texture(uSpore, uv - vec2(e.x, 0.0)).r,
+                texture(uSpore, uv + vec2(0.0, e.y)).r - texture(uSpore, uv - vec2(0.0, e.y)).r);
+  float a = smoothstep(0.02, 0.15, s);
+  if (uMode == 3) {   // schema: ink-filled circles
+    float edge = 1.0 - smoothstep(0.0, 0.12, abs(s - 0.08));
+    return mix(mix(col, mix(cPaper, cInk, 0.7), a), cInk, edge);
+  }
+  vec3 n = normalize(vec3(-g * 4.0, 1.0));
+  vec3 L = normalize(vec3(-0.5, 0.6, 0.8));
+  float dif = clamp(dot(n, L), 0.0, 1.0);
+  float spec = pow(max(dot(n, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 40.0);
+  return mix(col * 0.55, cSpore * (0.45 + 0.75 * dif) + spec * 0.35, a);
+}
 uniform int uDark;
 uniform float uDpr;
 // photo view: age of the body (FS_AGE), canvas pixels per cell, agar instead of black velvet
@@ -104,6 +138,8 @@ float bilin(sampler2D t, vec2 uv) {
 vec3 halo(vec2 uv) {
   float m = texture(uMucus, uv).r;
   vec3 g = gGround + cSlime * vec3(0.42, 0.40, 0.22) * m * 0.32;
+  vec2 bt = texture(uBitter, uv).rg;   // bitter agar: a faint tint (quinine, caffeine)
+  g += cQuinine * bt.r * 0.3 + cCaffeine * bt.g * 0.3;
   if (uField < 0.5) return g;
   float v = bilin(uChem, uv) * uFieldRef;
   return g + (v > 0.0 ? cFood * min(1.0, v) * 0.10 : cRepel * min(1.0, -v) * 0.12);
@@ -115,7 +151,7 @@ vec3 staticCell(ivec2 c, vec2 m, int t) {
     bool edge = c.y > 0 && typeOf(mapAt(c - ivec2(0, 1))) != T_WALL;
     return edge ? cWallEdge : cWall;
   }
-  if (t == T_FOOD) return cFood * (0.72 + 0.28 * m.g);
+  if (t == T_FOOD) return foodTint(cFood, (vec2(c) + 0.5) / uSim) * (0.72 + 0.28 * m.g);
   if (t == T_POISON) return cPoison;
   return cRepel;
 }
@@ -128,8 +164,9 @@ vec3 pixelMode(vec2 uv) {
   vec3 col = halo((vec2(c) + 0.5) / uSim);
   float occ = texelFetch(uOcc, c, 0).r;
   float a = (occ > 0.0 ? 1.0 : (1.0 - exp(-texelFetch(uTrail, c, 0).r * 0.04)) * 0.55) * uAgentVis;
-  a = max(a, min(1.0, texelFetch(uTube, c, 0).r * uTubeVis));
-  return mix(col, cSlime, a);
+  float tb = texelFetch(uTube, c, 0).r;
+  a = max(a, min(1.0, tb * uTubeVis * (1.0 + 0.35 * wave((vec2(c) + 0.5) / uSim))));
+  return mix(mix(col, cSlime, a), cSignal, min(1.0, tb * 2.0) * signalAt((vec2(c) + 0.5) / uSim) * 0.7);
 }
 
 vec3 bodyMode(vec2 uv) {
@@ -143,10 +180,12 @@ vec3 bodyMode(vec2 uv) {
     return col;
   }
   vec3 col = halo(uv);
+  d *= 1.0 + 0.18 * wave(uv);
   float k = smoothstep(0.06, 0.2, d);
   float rim = k * (1.0 - k) * 4.0;
   float a = min(1.0, k * (0.32 + 0.6 * min(1.0, d * 1.6)) + rim * 0.4);
-  return mix(col, cSlime, a);
+  float tg = min(1.0, bilin(uTube, uv) * 2.0) * signalAt(uv);
+  return mix(mix(col, cSlime, a), cSignal, tg * 0.6 * a);
 }
 
 // ---------------------------------------------------------------- gloss
@@ -183,7 +222,8 @@ const float TH = 0.075;     // slime surface threshold in blurred density
 // with slow living pulsation (shuttle streaming)
 float slimeH(float d, vec2 uv) {
   float h = sqrt(clamp((d - TH) / 0.45, 0.0, 1.0));
-  float pulse = 1.0 + 0.06 * sin(uTime * 1.3 + vnoise(uv * uSim * 0.05) * 6.283);
+  float pulse = uWaveAmp > 0.0 ? 1.0 + 0.16 * wave(uv)
+                               : 1.0 + 0.06 * sin(uTime * 1.3 + vnoise(uv * uSim * 0.05) * 6.283);
   return h * pulse;
 }
 
@@ -240,7 +280,7 @@ vec3 glossMode(vec2 uv, bool withSlime) {
       float dif = clamp((dot(n, Ln) + 0.5) / 1.5, 0.0, 1.0);
       vec2 cell = floor(uv * uSim * 2.0);
       float glint = step(0.93, hash(cell)) * pow(0.5 + 0.5 * sin(uTime * 2.0 + hash(cell + 7.0) * 40.0), 12.0);
-      vec3 f = cFood * (0.55 + 0.5 * dif) * (0.75 + 0.25 * smoothstep(0.22, 0.9, v)) + glint * 0.8;
+      vec3 f = foodTint(cFood, uv) * (0.55 + 0.5 * dif) * (0.75 + 0.25 * smoothstep(0.22, 0.9, v)) + glint * 0.8;
       col = mix(col, f, fc);
     }
     float pc = smoothstep(0.22 - aa, 0.22 + aa, -v);
@@ -275,6 +315,7 @@ vec3 glossMode(vec2 uv, bool withSlime) {
     vec3 deep = cSlime * vec3(0.72, 0.80, 0.38);
     vec3 albedo = mix(pale, deep, smoothstep(0.0, 1.0, thick));
     albedo = mix(albedo, deep * 0.85, vein * 0.35);
+    albedo = mix(albedo, cSignal, min(1.0, bilin(uTube, uv) * 2.0) * signalAt(uv) * 0.6);   // signal glows in the veins
     albedo *= 0.93 + 0.12 * grain;
 
     float ndl = dot(n, Ln);
@@ -442,6 +483,13 @@ vec3 schemaMode(vec2 uv) {
   vec4 B = texture(uBlur, uv);                 // r slime · g food(+)/poison(-) · b wall · a repellent
   vec3 col = cPaper;
 
+  // bitter agar: a pale tint with a fine dot screen
+  {
+    vec2 bt = texture(uBitter, uv).rg;
+    float dots = step(length(fract(sp / 5.0) - 0.5), 0.2);
+    col = mix(col, mix(cPaper, cQuinine, 0.25 + 0.45 * dots), bt.r * 0.8);
+    col = mix(col, mix(cPaper, cCaffeine, 0.25 + 0.45 * dots), bt.g * 0.8);
+  }
   // the matte film of slime left behind: a light grey tone
   float mu = texture(uMucus, uv).r;
   col = mix(col, mix(cPaper, cInk, 0.13), smoothstep(0.05, 0.6, mu));
@@ -485,7 +533,7 @@ vec3 schemaMode(vec2 uv) {
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) tb += bilin(uTube, uv + vec2(i, j) * e1);
   tb *= min(1.0, uTubeVis) / 9.0;
   float taa = fwidth(tb) + 1e-4;
-  col = mix(col, cInk, smoothstep(0.35 - taa, 0.35 + taa, tb));
+  col = mix(col, mix(cInk, cSignal, smoothstep(0.1, 0.5, signalAt(uv))), smoothstep(0.35 - taa, 0.35 + taa, tb));
 
   // walls: diagonal hatching inside an ink outline
   {
@@ -510,6 +558,7 @@ void main() {
   gGround = cGround;
   vec3 c = uMode == 0 ? pixelMode(vUv) : uMode == 1 ? bodyMode(vUv) : uMode == 2 ? glossMode(vUv, true)
          : uMode == 3 ? schemaMode(vUv) : photoMode(vUv);
+  c = sporangia(c, vUv);
   if ((uDark == 1 && uMode != 3) || uMode == 4) {
     // dark-field photograph: darker corners, fine static grain
     vec2 q = vUv - 0.5;
@@ -582,7 +631,10 @@ void main() {
         cSlime: col('--slime', '#c8f26a'), cFood: col('--food', '#f2eee3'), cPoison: col('--poison', '#ff5c5c'),
         cRepel: col('--repel', '#6aa6d8'), cWall: col('--wall', '#2c3036'), cWallEdge: col('--wall-edge', '#474e57'),
         cGround: col('--ground', '#000000'), cPaper: col('--paper', '#ffffff'), cInk: col('--ink', '#1b1b1b'),
+        cSpore: col('--spore', '#2b2320'),
+        cQuinine: col('--quinine', '#9d86d8'), cCaffeine: col('--caffeine', '#b98a5e'), cSignal: col('--signal', '#fff1a8'),
       };
+      this.cSclerotium = col('--sclerotium', '#b5682c');
     }
 
     texture(internal, format, type, w, h, filter, mip) {
@@ -610,6 +662,10 @@ void main() {
         food: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
         tube: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
         mucus: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
+        foodP: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
+        spore: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
+        bitter: this.texture(gl.RG8, gl.RG, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
+        sig: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
         a: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
         b: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR),
         // photo view: age of the body, ping-pong; the one last written is this.ageCur
@@ -630,7 +686,7 @@ void main() {
       this.ageCur = 0; this.ageT = -1;  // ageT: sim step the age was last advanced to
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.uploaded = -1; // sim.version last uploaded
-      this.mucusUploaded = -1;
+      this.mucusUploaded = -1; this.foodPUploaded = -1; this.sporeUploaded = -1; this.bitterUploaded = -1; this.sigLive = true;
       this.blurred = -1;  // sim.version last blurred
     }
 
@@ -662,6 +718,25 @@ void main() {
     }
 
     // which layers make up "slime": agents and/or the tube network
+    // the contraction wave runs in simulated time: a 90 s cycle is a fraction of a second
+    // at full speed. Fade it out when it would flicker (phase jumps of more than ~1/6 cycle).
+    waveUniforms(P) {
+      const gl = this.gl, s = this.sim, w = s.tubes && s.tubes.wave;
+      if (!w || !w.on || s.model !== 'plasmodium' || s.stage !== 'plasmodium') { gl.uniform1f(P.u.uWaveAmp, 0); return; }
+      const ph = s.pulsePhase;   // advances faster when warm, slower when cold (Sim.activity)
+      const now = performance.now();
+      if (this.wavePrev !== undefined && now > this.waveT) {
+        const rate = Math.abs(ph - this.wavePrev) / ((now - this.waveT) / 16.7);   // rad per 60 Hz frame
+        this.waveRate = this.waveRate === undefined ? rate : this.waveRate * 0.9 + rate * 0.1;
+      }
+      this.wavePrev = ph; this.waveT = now;
+      const r = this.waveRate || 0;
+      const amp = r < 0.6 ? 1 : r > 1.6 ? 0.15 : 1 - (r - 0.6) * 0.85;
+      gl.uniform4f(P.u.uWave, w.ox, w.oy, w.ax * w.kw, w.ay * w.kw);
+      gl.uniform1f(P.u.uWavePh, ph);
+      gl.uniform1f(P.u.uWaveAmp, amp);
+    }
+
     visibility(P) {
       const m = this.sim.model;
       this.gl.uniform1f(P.u.uAgentVis, m === 'tubes' ? 0 : 1);
@@ -681,7 +756,32 @@ void main() {
         this.upload(T.chem, gl.RED, gl.FLOAT, s.chem);
         this.upload(T.type, gl.RED, gl.UNSIGNED_BYTE, s.type);
         this.upload(T.food, gl.RED, gl.FLOAT, s.food);
+        if (s.mapVersion !== this.foodPUploaded) {   // protein shares change only with the map
+          const f8 = this.foodP8 && this.foodP8.length === s.foodP.length ? this.foodP8 : (this.foodP8 = new Uint8Array(s.foodP.length));
+          for (let i = 0; i < f8.length; i++) f8[i] = s.foodP[i] * 255;
+          this.upload(T.foodP, gl.RED, gl.UNSIGNED_BYTE, f8);
+          this.foodPUploaded = s.mapVersion;
+        }
         this.upload(T.tube, gl.RED, gl.FLOAT, s.tube);
+        const tsig = s.tubes && s.model === 'plasmodium' && (s.tubes.sigAny || s.tubes.sigShown);
+        if (tsig || this.sigLive) {   // the signal changes with every tube update
+          const n = s.tubeSig.length, g8 = this.sig8 && this.sig8.length === n ? this.sig8 : (this.sig8 = new Uint8Array(n));
+          const ts = s.tubeSig;
+          if (tsig) for (let i = 0; i < n; i++) g8[i] = ts[i] * 255; else g8.fill(0);
+          this.upload(T.sig, gl.RED, gl.UNSIGNED_BYTE, g8);
+          this.sigLive = tsig;
+        }
+        if (s.bitter && s.bitterVersion !== this.bitterUploaded) {
+          const n = s.bitter[0].length, b8 = this.bitter8 && this.bitter8.length === 2 * n ? this.bitter8 : (this.bitter8 = new Uint8Array(2 * n));
+          const q = s.bitter[0], c = s.bitter[1];
+          for (let i = 0; i < n; i++) { b8[2 * i] = q[i] * 255; b8[2 * i + 1] = c[i] * 255; }
+          this.upload(T.bitter, gl.RG, gl.UNSIGNED_BYTE, b8);
+          this.bitterUploaded = s.bitterVersion;
+        }
+        if (s.spore && s.sporeVersion !== this.sporeUploaded) {
+          this.upload(T.spore, gl.RED, gl.UNSIGNED_BYTE, s.spore);
+          this.sporeUploaded = s.sporeVersion;
+        }
         // the slime film changes slowly: refresh it every few steps, or when it was edited
         if (s.mucusVersion !== this.mucusUploaded || (s.model === 'plasmodium' && (s.t & 3) === 0)) {
           const m8 = this.mucus8 && this.mucus8.length === s.mucus.length ? this.mucus8 : (this.mucus8 = new Uint8Array(s.mucus.length));
@@ -717,8 +817,8 @@ void main() {
       gl.useProgram(P.p);
       this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
       this.bind(P, 'uChem', 3, T.chem); this.bind(P, 'uBlur', 4, T.a); this.bind(P, 'uTube', 6, T.tube);
-      this.bind(P, 'uMucus', 7, T.mucus);
-      this.bind(P, 'uAge', 8, this.ageCur ? T.ageB : T.ageA);
+      this.bind(P, 'uMucus', 7, T.mucus); this.bind(P, 'uFoodP', 8, T.foodP); this.bind(P, 'uSpore', 9, T.spore); this.bind(P, 'uBitter', 10, T.bitter); this.bind(P, 'uSig', 11, T.sig);
+      this.bind(P, 'uAge', 12, this.ageCur ? T.ageB : T.ageA);
       this.visibility(P);
       gl.uniform2f(P.u.uSim, W, H);
       gl.uniform1i(P.u.uMode, mode);
@@ -729,7 +829,13 @@ void main() {
       if (P.u.uAgar) gl.uniform1i(P.u.uAgar, this.agar ? 1 : 0);
       gl.uniform1f(P.u.uFieldRef, 1 / (s.p.foodEmit * 6));
       gl.uniform1f(P.u.uTime, (performance.now() - this.t0) / 1000);
+      this.waveUniforms(P);
       for (const k in this.c) if (P.u[k]) gl.uniform3fv(P.u[k], this.c[k]);
+      // a sclerotium is a hard, orange-brown crust: the body colour turns over about an hour
+      if (s.model === 'plasmodium' && s.stage === 'sclerotium') {
+        const m = 0.85 * s.stageMix, a = this.c.cSlime, b = this.cSclerotium;
+        gl.uniform3fv(P.u.cSlime, a.map((v, i) => v + (b[i] - v) * m));
+      }
       this.pass(P, null, this.canvas.width, this.canvas.height);
     }
 

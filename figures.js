@@ -9,7 +9,7 @@
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const PANELS = 6;
-  const LETTERS = 'abcdef';
+  const LETTERS = 'abcdefghij';
 
   // "nice" axis ticks: 1, 2, 2.5 or 5 × 10^k
   function ticks(max, count) {
@@ -45,6 +45,13 @@
       if (model !== 'tubes') k.push(model === 'plasmodium' ? 'body' : 'agents');
       if (model !== 'agents' && samples.some((s) => s.total > 0)) k.push('sources');
       if (model === 'plasmodium') k.push('reserve');
+      if (model === 'plasmodium' && samples.some((s) => s.ate)) k.push('diet');
+      if (model === 'plasmodium' && samples.some((s) => s.hab > 0)) k.push('habit');
+      if (model === 'plasmodium' && samples.some((s) => s.activity !== 100)) k.push('activity');
+      if (model === 'plasmodium' && samples.some((s) => s.signal > 0)) k.push('signal');
+      // network measures: plasmodium only (the tube models start from a full lattice)
+      if (model === 'plasmodium' && samples.some((s) => s.length > 0)) k.push('length');
+      if (model === 'plasmodium' && samples.some((s) => s.tolerance > 0)) k.push('tolerance');
       return k;
     }
     const calibrated = () => model === 'plasmodium';
@@ -52,11 +59,18 @@
 
     function sample() {
       const tb = sim.tubes && sim.model !== 'agents' ? sim.tubes : null;
+      const M = global.PhysarumMetrics && sim.model === 'plasmodium' ? global.PhysarumMetrics.network(sim) : {};
       samples.push({
+        length: Math.round(M.length || 0),
+        tolerance: M.connected >= 2 && Number.isFinite(M.tolerance) ? Math.round(M.tolerance * 100) : 0,
         t: sim.t, sec: sim.seconds,
         body: sim.n, agents: sim.n,
         sources: tb ? tb.active : 0, total: tb ? tb.terminals.length : 0,
         reserve: Math.max(0, sim.reserve),
+        diet: Math.round(sim.diet * 100), ate: sim.intakeP + sim.intakeC > 1e-6,
+        habit: Math.round(sim.habituation(0) * 100), hab: sim.innerAny ? 1 : 0,
+        activity: sim.model === 'plasmodium' ? Math.round(sim.activity * 100) : 100,
+        signal: sim.model === 'plasmodium' && sim.tubes && sim.tubes.sigAny ? Math.round(sim.tubes.sigMean * 100) : 0,
       });
       // long runs: keep at most ~1500 points by halving the resolution
       if (samples.length > 1500) { samples = samples.filter((_, i) => i % 2 === 0); every *= 2; }

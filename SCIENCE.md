@@ -49,7 +49,10 @@ Original geprüft werden.
   stromabwärts, die Röhren weiten sich, und die Rangfolge der Röhrendicken ordnet sich um.
 - Diese Prägung bleibt nach dem Reiz bestehen und wirkt wie ein Gedächtnis dafür, wo Futter war.
 - Der weichmachende Stoff selbst ist noch nicht identifiziert. Seine Eigenschaften wurden aus
-  Modellen erschlossen.
+  Modellen erschlossen: wahrscheinlich ein gelöster Stoff, der mit Strom und Diffusion wandert.
+- Etwa 15 Minuten nach einem örtlichen Nährstoffreiz ändern Röhren im ganzen Netz ihre Dicke;
+  Röhren mit viel Weichmacher wachsen auf Kosten der anderen, die schrumpfen. Die Prägung ist
+  lange nach dem Füttern noch zu sehen (eine Dauer in Stunden nennen die Pressetexte nicht).
 - Quellen: Alim, Andrew, Pringle & Brenner 2017, *PNAS* 114(20):5136–5141; Kramar & Alim 2021,
   *PNAS* 118(10):e2007815118.
 
@@ -75,8 +78,13 @@ Original geprüft werden.
   umgekehrt. Das spricht gegen bloße Ermüdung.
 - Mit Salz als Abschreckung: Ein gewöhntes Plasmodium gibt die Gewöhnung durch Verschmelzen an ein
   ungewöhntes weiter. Die Verschmelzung muss eine Weile dauern.
+- Das Gedächtnis ist der aufgenommene Stoff: An Salz gewöhnte Plasmodien enthalten mehr Salz,
+  und die Gewöhnung hält, solange der Stoff im Körper ist (Boussard et al. 2019).
+- Ablauf bei Boisseau: 5 Tage täglich über eine Agarbrücke mit Chinin (4 mM) oder Koffein (1 mM)
+  zum Futter; Test am 6. Tag, Erholung nach einigen Tagen Pause geprüft.
 - Quellen: Boisseau, Vogel & Dussutour 2016, *Proc. R. Soc. B* 283:20160446; Vogel & Dussutour
-  2016, *Proc. R. Soc. B* 283:20162382.
+  2016, *Proc. R. Soc. B* 283:20162382; Boussard, Delescluse, Pérez-Escudero & Dussutour 2019,
+  *Phil. Trans. R. Soc. B* 374:20180368.
 
 ### 1.9 Stress und Entscheidungen
 - Untersucht wurde, wie Licht und Hunger die Wahl der besten von drei Futterquellen beeinflussen.
@@ -143,6 +151,8 @@ Original geprüft werden.
 Vereinfachung: Wir simulieren keine Kontinuumsmechanik (Gel-Sol, Calcium, Aktomyosin). Die
 Modelle sind phänomenologisch und an den Messwerten oben ausgerichtet.
 
+Aktueller Stand, offene Probleme und nächste Schritte: [ROADMAP.md](ROADMAP.md).
+
 ### 3.1 Stand Phase 1: Modell „Plasmodium“
 
 Neues viertes Modell neben Agenten (Jones), Röhren (Tero) und Kombi. Es baut auf Kombi auf
@@ -175,6 +185,212 @@ Schritte (etwa 16 h simulierte Zeit):
 Qualitativ wie bei Reid (23/24 gegen 8/24). Bei uns entkommt auf bedecktem Agar keiner; Reid
 beobachtete 120 h lang, wir nur etwa 16 h. Beides ist als Test in `test/run.js` abgesichert.
 
+### 3.2 Stand Phase 2: Pumpen, verzögerte Adern, ein Körper
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Peristaltik | jeder bedeckte Knoten ändert sein Volumen als A·sin(ωt − k·u), Periode *T* = 90 s, Wellenlänge ≈ Körperlänge, Welle vom alten Schleim zur frischen Front; das lineare System wird als cos- und sin-Anteil gelöst, das mittlere Flussquadrat treibt die Aderanpassung | Alim 2013 (1.2) |
+| Futter | Knoten auf Futter kontrahieren stärker (×4): Adern zum Futter entstehen auch mit nur einer Quelle | Alim 2013 |
+| Verzögerung | die Aderdicke folgt der Scherung mit *τ* = 120 s Verzögerung (Tiefpass) | Marbach 2023 (1.4) |
+| Versorgung | nur Adern in einem Netzteil mit Futter tragen Nährstoffe; Pumpen allein bewegt Protoplasma | – |
+| Ein Körper | Bewegen und Abbau dürfen den Körper nicht zerschneiden (digitale Topologie, Yokoi-Zahl); Schleifen ohne versorgende Ader reißen, lose Fadenenden auf altem Schleim werden schnell eingezogen | Tero 2010 (1.11) |
+
+**Petrischale** (Impfstück 7 % der Schalenbreite, 389×287): nach 6000 Schritten (≈ 7 h) ein
+zusammenhängendes Adernetz zwischen 4–6 von 7 Futterquellen (Test in `test/run.js`). Vorher
+zerfiel der Körper in einen Klumpen je Futterquelle.
+
+**U-Falle, neu gemessen** (389×287, 6 Seeds, bis 30 000 Schritte ≈ 34 h):
+
+| Variante | entkommen | Zeit bis zum Futter |
+|---|---|---|
+| sauberer Agar | 6 / 6 | 14 000–29 000 Schritte, etwa 16–33 h |
+| beschichtet | 0 / 6 | – (lebt weiter) |
+
+Weil der Körper jetzt ein Stück bleibt, braucht er länger als in Phase 1 (dort 10–11 h, aber
+durch Teilung in zwei Hälften). Reid et al. beobachteten 120 h. Der Unterschied sauber gegen
+beschichtet bleibt deutlich.
+
+Untersuchte Alternativen (Teilen in große Hälften, Zusammenhalt nur auf Adern oder nur mit
+Futteranschluss) brachten die Falle schneller frei, zerlegten aber das Netz in der Schale.
+
+### 3.3 Stand Phase 3a: zwei Nährstoffe
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Eiweißanteil | jede Futterstelle hat einen Eiweißanteil (Regler beim Werkzeug Futter, Standard 67 % = P:C 2:1); im Bild bernstein (eiweißreich) bis kühlweiß (zuckerreich) | Dussutour 2010 (1.6) |
+| Wachstum | Ertrag pro Bissen × Güte der Kost: 1 − ((Anteil − 0,67)/0,45)², mindestens 0,1 | Dussutour 2010 |
+| Kost | Eiweiß und Kohlenhydrat der letzten Stunden (Halbwertszeit `dietMemory` 6 h) | – |
+| Appetit | vom Futter, dessen Nährstoff der Kost fehlt, nimmt der Körper mehr auf, und es lockt stärker (`dietPull`) | Dussutour 2010 |
+
+Versuch **Diät** (6 Futterstellen, abwechselnd 90 % und 20 % Eiweiß, 389×287, 3 Seeds,
+8000 Schritte): Kost 62–64 % Eiweiß (der einfache Mittelwert der Futter wäre 55 %), Körper
+etwa 4,5-mal so groß wie in der Kontrolle **Diät −** (nur 20 % Eiweiß, Kost 20 %). Die
+Regelung zum Zielverhältnis ist da, erreicht 67 % aber nicht ganz.
+
+Noch nicht umgesetzt: der Wachstumseinbruch bei sehr hoher Zuckerkonzentration (über 60 g/L).
+
+### 3.4 Stand Phase 3b: Umwelt und Lebenszyklus
+
+Neuer Abschnitt **Umwelt** im Panel (nur Modell Plasmodium). Bei den Standardwerten (22 °C,
+90 % Luftfeuchte, dunkel) ändert sich am Verhalten nichts.
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Temperatur | Aktivität = *Q*₁₀^((T − 22)/10) mit *Q*₁₀ = 2,5; sie skaliert Bewegung, Wachstum, Rückbau, Grundumsatz, Aderanpassung und den Puls | geschätzt aus der Pulsperiode: 1–2 min bei 22 °C, über 10 min bei 1 °C (Wohlfarth-Bottermann) |
+| Hitze | über 30 °C fällt die Aktivität linear, bei 36 °C ist sie null | Annahme |
+| Trockene Luft | unter 60 % Luftfeuchte sinkt die Aktivität, bei 20 % auf 5 % | Annahme |
+| Sklerotium | Stress sammelt sich aus Trockenheit (unter 70 %), Kälte (unter 10 °C) oder Hunger über 24 h im Dunkeln (halb gewichtet); nach `sclerotiumAfter` = 36 h Stress verhärtet der Körper: keine Bewegung, kein Wachstum, keine Adern, Farbe orange-braun, kein Puls | 1.10; Dauer angelehnt an das Trocknen über 2–3 Tage im Labor |
+| Erwachen | bei mindestens 80 % Luftfeuchte und 10 °C nach `reviveAfter` = 3 h | 1.10 |
+| Sporangien | nach `sporeHunger` = 96 h ohne Futter und `sporeCommit` = 4 h Licht (Licht über 0,3) unumkehrbar: etwa eine Kapsel je 120 Zellen, mindestens 3, je etwa 1,5 mm; der übrige Körper wird in etwa einer Stunde aufgebraucht, Adern und Spur verblassen | Daniel & Rusch 1962 (1.10); die 4 Tage sind nicht sicher belegt, darum Parameter |
+
+Tests (260×192): bei 12 °C bedeckt die Schleimspur nach 2500 Schritten 39 % der Fläche von
+22 °C; Trockenheit (40 %) macht ein Sklerotium, das sich nicht rührt und bei 90 % wieder
+wandert; Sporangien nur mit Licht nach Hunger, nicht im Dunkeln, und nicht umkehrbar.
+
+Offen: Lichtscheu (Licht als Abstoßer wirkt schon über das Werkzeug), Hitzetod,
+Austrocknen des Futters.
+
+### 3.5 Stand Phase 3c: Bitterstoffe und Gewöhnung
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Bitterstoff | Werkzeuge **Chinin** und **Koffein** malen den Stoff in den Agar (eine Sorte je Zelle); er schadet nicht | 1.8 |
+| Meiden | ein Schritt oder Wachstum auf Agar mit Stoff gelingt nur mit Wahrscheinlichkeit 1/(1 + `bitterW` · Stoff · Empfindlichkeit), `bitterW` = 1 | Boisseau 2016 |
+| Aufnahme | auf dem Stoff nähert sich der Gehalt im Körper dem des Agars (Zeitkonstante `uptake` = 6 h); der Gehalt wandert mit dem Plasma | Boussard 2019 |
+| Gewöhnung | Empfindlichkeit = 1/(1 + Gehalt/`habitK`), `habitK` = 0,1; je Stoff getrennt | Boisseau 2016 (stoffspezifisch) |
+| Vergessen | Halbwertszeit `habitForget` = 12 h | Boisseau: Abneigung kehrt nach Tagen zurück |
+| Durchmischen | jedes zusammenhängende Körperstück gleicht seinen Gehalt an (Zeitkonstante `mixTime` = 1,5 h); verschmelzen zwei Stücke, teilen sie ihn | Vogel & Dussutour 2016 |
+
+Versuche **Brücke** und **Brücke +** (389×287): Das Impfstück sitzt in einem Kasten, einziger
+Ausgang ist eine Brücke von 12 mm × 3 mm mit Chinin. Futter erreicht nach: ohne Stoff 2,1 h,
+ungewöhnt 4,1 h, an Chinin gewöhnt (Gehalt 0,5) 2,2 h, an Chinin gewöhnt vor einer Brücke mit
+Koffein 4,1 h. Nach dem Verschmelzen mit einem gewöhnten Stück hat ein ungewöhntes nach 3 h
+etwa drei Viertel, nach 6 h fast den ganzen Gehalt.
+
+Offen: das tägliche Training über mehrere Tage als eigenes Szenario (rechnet lange), Salz als
+dritter Stoff.
+
+### 3.6 Stand Phase 3d: Vorwegnahme periodischer Kälte
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Kälteschübe | im Abschnitt Umwelt: Abstand `coldEvery`, Anzahl, Dauer (10 min), Beginn; während eines Schubs 17 °C und 55 % Luftfeuchte (Aktivität etwa 0,55); dazu ein einzelner späterer Schub `coldRecall` | Saigusa 2008 (1.7) |
+| Reiz | ein Schub beginnt, wenn die Umwelt die Aktivität unter 85 % ihres Mittels der letzten Stunden drückt; so zählen auch Schübe, die man von Hand mit den Reglern macht | – |
+| Oszillatorbank | 24 Oszillatoren mit Perioden von 40 bis 90 min; jeder Schub setzt alle Phasen auf null; wer dabei gerade im Gipfel war (seine Periode passte zum Abstand), gewinnt Amplitude (+0,45 · cos⁴) | Saigusa 2008 (Modell im Original) |
+| Erwartung | stärkster Oszillator × cos² seiner Phase, verblasst nach dem letzten Schub (`expectFade` = 3 h); die gelernte Amplitude verblasst langsamer (`expectMemory` = 12 h) | – |
+| Verlangsamung | über einer Schwelle sinkt die Aktivität bis um `anticipate` = 60 % | Saigusa 2008 |
+
+Versuch **Kälterhythmus** (Bahn 8 mm breit, 389×287): Schübe nach 1, 2 und 3 h. Die Front
+wandert sonst etwa 12 mm/h; um 4 h fällt sie ohne Reiz auf 3,6 mm/h (Kontrolle ohne Schübe
+10,7 mm/h), um 5 h schwächer noch einmal, danach nicht mehr. Ein einzelner Schub 6,5 h nach dem
+ersten ruft die Verlangsamung 60 min später wieder hervor; ohne Training nicht.
+
+Abweichung: Saigusa berichten den Effekt bei 60 min, nicht bei 40 und 80 min. Die Bank lernt
+jeden Abstand zwischen 40 und 90 min; warum das Original bei 40 und 80 min nichts zeigt, bildet
+das Modell nicht ab.
+
+### 3.7 Stand Phase 4: Signalstoff und Röhrengedächtnis
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Freisetzung | ein Röhrenknoten mit Futter, den der Körper bedeckt, gibt Signal ab (`sigEmit` = 0,5 je Minute, sättigt bei 1) | Alim 2017 (1.5) |
+| Transport | entlang jeder Röhre proportional zu ihrem gefilterten Fluss (Taylor-Dispersion durch die Pendelströmung), schwach auch durch das übrige Plasma; nur im Körper | Alim 2017 |
+| Zerfall | Halbwertszeit `sigHalfLife` = 10 min | Annahme |
+| Weichmachen | Zuwachs `sigGrow` · (Signal − Mittel im Netz) · D/(1 + γD): Röhren mit mehr Signal als im Mittel weiten sich, die übrigen schrumpfen; der Term sättigt in D, darum läuft nichts davon | Kramar & Alim 2021 |
+| Pumpen | weiche Röhren kontrahieren stärker: Pumpamplitude × (1 + `sigPump` · Signal) | Alim 2017 |
+| Bild | Signal leuchtet hell in den Adern (Labor), rote Adern im Schema | – |
+
+Test (Petrischale 389×287, Netz nach 12 000 Schritten gereift, Reiz: Futter von 3 Zellen
+Radius auf der kräftigsten Ader abseits des Futters; Kontrolle: dasselbe Futter ohne Signal):
+nach 10 min ist das Signal auf kräftigen Röhren 2,4-mal so hoch wie auf dünnen gleich weit
+weg; nach 30 min liegen 46 % des Röhrenvolumens im Umkreis von 20 Zellen um den Reiz,
+ohne Signal 22 % (Seeds 2 und 3: etwa das Doppelte ebenso).
+
+Anteil des Röhrenvolumens um den Reiz (mit Signal / ohne), Seeds 1–3; der Reiz wird nach
+1 h entfernt:
+
+| Seed | vorher | 30 min | 1 h | 2 h | 6 h |
+|---|---|---|---|---|---|
+| 1 | 13,8 % | 50,5 / 21,6 % | 19,0 / 13,3 % | 4,1 / 3,4 % | 0,7 / 1,2 % |
+| 2 | 8,2 % | 21,8 / 11,7 % | 28,2 / 13,1 % | 2,3 / 6,2 % | 1,0 / 0,3 % |
+| 3 | 11,6 % | 12,5 / 6,2 % | 24,6 / 8,3 % | 3,5 / 9,3 % | 0,0 / 0,1 % |
+
+**Gedächtnis: nicht erreicht.** Solange der Reiz liegt, prägt er das Netz deutlich. Eine
+Stunde nach dem Entfernen ist die Prägung weg; der Bereich um den Reiz wird in beiden Läufen
+aufgegeben, weil der Körper in der Schale sich weiter umbaut und die Adern sich in etwa einer
+Minute dem Fluss anpassen. Ein dauerhaftes Gedächtnis nach Kramar & Alim bräuchte ein
+ruhendes Netz, in dem dünn gewordene Röhren endgültig verschwinden; das ist offen.
+
+### 3.8 Stand Phase 5+6: Messwerte und Versuche
+
+Laborpanel „Messwerte“ (`metrics.js`, etwa einmal pro Sekunde neu berechnet):
+
+| Messwert | Bedeutung |
+|---|---|
+| Fläche | vom Körper jetzt bedeckt (mm²) |
+| Erkundet | je von der Schleimspur bedeckt (mm², Plasmodium) |
+| Biomasse | Zellen des Körpers plus Massevorrat |
+| Front | Zuwachs des Radius eines Kreises mit der erkundeten Fläche, über 20 min Simulationszeit (mm/h) |
+| Verbunden | Futterquellen im größten zusammenhängenden Stück des Röhrennetzes |
+| Netzlänge | Länge der starken Röhren (D·γ ≥ 0,2), parallele Stränge einfach gezählt (mm) |
+| Kosten | Länge dieses Netzstücks / Länge des minimalen Spannbaums (MST) der verbundenen Quellen (1.11) |
+| Umweg | mittlerer Weg zwischen zwei Quellen im Netz / derselbe Weg entlang des MST: unter 1 heißt kürzere Wege als im Baum |
+| Ausfallsicherheit | Anteil der Netzlänge, die nicht auf einer Brücke liegt (Tarjan): 0 % für einen Baum, 100 % für einen Ring |
+
+Wie gemessen wird:
+
+- Der Röhrengraph wird zuerst zu Blöcken von etwa 3 mm zusammengefasst. Jeder Block steht im
+  Schwerpunkt seiner Röhrenknoten.
+- Zwei Nachbarblöcke, deren Schwerpunkte näher als ein halber Block beieinander liegen,
+  verschmelzen. Sonst würde eine dicke Röhre auf einer Blockgrenze als Leiter doppelt zählen.
+- Erst dann werden Längen, Wege und Brücken gemessen. Ohne diese Vergröberung zählen dicke
+  Röhren, die mehrere Gitterreihen breit sind, als viele Schleifen.
+
+Test an Hand-Netzen:
+
+| Netz | Kosten | Umweg | Ausfallsicherheit |
+|---|---|---|---|
+| gerade Röhre | 0,99 | – | 0 |
+| Ring durch drei Quellen | 1,51 | 0,72 | 1,00 |
+| Baum | 1,00 | – | 0 |
+
+Sollwerte: Ring 1,5 und 0,75.
+
+Messläufe:
+
+- **Tokio** (Röhren, 584×430, 5000 Schritte; ohne Zufall, darum für jeden Seed gleich):
+  - 27/27 Städte verbunden;
+  - Kosten 2,23, Umweg 0,60, Ausfallsicherheit 89 %.
+- **Petrischale** (389×287, 12 000 Schritte ≈ 14 h, Seeds 1–3):
+
+  | Seed | verbunden | Kosten | Umweg | Ausfallsicherheit |
+  |---|---|---|---|---|
+  | 1 | 3/6 | 2,20 | 1,51 | 20 % |
+  | 2 | 3/5 | 1,50 | 1,28 | 22 % |
+  | 3 | 3/4 | 5,25 | 1,12 | 70 % |
+
+  - Die Zahl der Quellen sinkt, weil aufgefressenes Futter verschwindet.
+  - Die Werte streuen stark. Bei Seed 3 hängen drei nahe Quellen an einem großen Ring, der
+    auch leere Teile der Schale umschließt.
+  - Das Plasmodium baut sich in der Schale weiter um und bleibt kein ruhendes Netz wie bei
+    Tero et al. Die Netzmaße beschreiben darum einen Augenblick.
+
+Die Zahlen sind untereinander vergleichbar, aber nicht mit den Werten von Tero et al. 2010.
+Dort wurde auf einem Graphen aus Knoten und Kanten gemessen, und als Bezug dienten die
+Effizienz des vollständigen Graphen und ein anderes Maß für die Ausfallsicherheit (Anteil
+der Kanten, deren Ausfall Quellen trennt). Ein strenger Zahlenvergleich mit dem Bahnnetz ist
+deshalb nicht möglich.
+
+Neues Versuchs-Szenario **Licht** und Kontrolle **Licht −** nach Nakagaki et al. 2007
+(*Phys. Rev. Lett.* 99:068104):
+
+- Aufbau: eine beleuchtete Scheibe auf der geraden Verbindung zweier Futterquellen, etwas aus
+  der Mitte gerückt.
+- Test (389×287, Seed 1, 1500 Schritte):
+  - ohne Licht Kosten 0,93; 39 % der starken Röhren liegen in der (dunklen) Scheibe;
+  - mit Licht Kosten 1,35; keine starke Röhre in der Scheibe, das Netz geht oben herum.
+- Abweichungen und die übrigen Versuche: [EXPERIMENTS.md](EXPERIMENTS.md).
+
 ## 4. Quellen (Links)
 
 - Reid et al. 2012, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC3491460
@@ -186,6 +402,7 @@ beobachtete 120 h lang, wir nur etwa 16 h. Beides ist als Test in `test/run.js` 
 - Dussutour et al. 2010, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC2842061
 - Saigusa et al. 2008, PRL: https://eprints.lib.hokudai.ac.jp/repo/huscap/all/33004/PhysRevLett_100_018101.pdf
 - Boisseau et al. 2016, Proc. R. Soc. B: https://pmc.ncbi.nlm.nih.gov/articles/PMC4855389
+- Boussard et al. 2019, Phil. Trans. R. Soc. B: https://pmc.ncbi.nlm.nih.gov/articles/PMC6553583
 - Vogel & Dussutour 2016 (CNRS-Meldung): https://www.cnrs.fr/en/press/blob-can-learn-and-teach
 - Latty & Beekman 2011, Proc. R. Soc. B: https://pmc.ncbi.nlm.nih.gov/articles/PMC3025689
 - Tero et al. 2010, Science: https://pubmed.ncbi.nlm.nih.gov/20093467/
