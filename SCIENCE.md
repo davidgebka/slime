@@ -497,6 +497,53 @@ Ständen gleich, 1594 mm² im Mittel über 3 Seeds):
 Den größten Anteil hat die Sensordistanz: Mit 9 Zellen auf jedem Raster tastet der Pilz auf dem
 groben Raster 4,8 mm weit, auf dem feinen 2,2 mm.
 
+### 3.10 Röhrenzeit und begrenztes Volumen (Überarbeitung nach REVIEW.md, M5)
+
+**Problem.** Die Röhren folgten dem Fluss mit einer Zeitkonstante von 81 s. Ein Netz baut sich im
+Labor aber über Stunden um, und nach einem örtlichen Reiz ändern sich die Röhren im ganzen Netz
+erst nach etwa 15 min (Kramar & Alim 2021, Abschnitt 1.5). Außerdem durfte jede Röhre wachsen,
+ohne dass andere schrumpfen mussten. Bei Physarum ist das Volumen des Netzes begrenzt, und genau
+diese Konkurrenz trägt nach Kramar & Alim die Prägung (auch Marbach et al. 2023, Abschnitt 1.4).
+
+**Neu** (Modell Plasmodium):
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Röhrenzeit | dD/dt = (f(\|Q\|) − γD)/τ_D mit τ_D = `tubeTau` = 900 s, in physikalischer Zeit (vorher 81 s) | Kramar & Alim 2021: Umbau etwa 15 min nach dem Reiz |
+| begrenztes Volumen | Übersteigt Σ√D·L (Volumen nach Poiseuille) `tubeVol` = 0,7 je bedecktem Knoten, schrumpfen alle Röhren im gleichen Verhältnis, mit derselben Zeitkonstante. Eine Röhre wächst dann nur auf Kosten der anderen | Kramar & Alim 2021; Marbach et al. 2023 |
+| ruhendes Netz im Versuch „Gedächtnis“ | kein Rückbau am Hinterende (`turnover` = 0), damit der Körper nicht aus dem Netz wegwandert | Versuchsbedingung, siehe unten |
+
+**Herkunft der Werte.** τ_D folgt der Größenordnung aus Kramar & Alim. `tubeVol` = 0,7 liegt etwas
+unter dem Volumen, das die Netze ohne Grenze erreichen (0,9–1,2 je Knoten), damit die Grenze greift.
+Beide Werte wurden am Versuch „Gedächtnis“ ausgewählt (2 Seeds). Das ist eine Kalibrierung am
+selben Versuch, den sie erklären sollen (REVIEW.md, M3). Die Statistik über 20 Seeds steht in
+Abschnitt 3.11.
+
+**Was half und was nicht** (Versuch „Gedächtnis“, Seeds 1–2, Anteil des Röhrenvolumens um den
+Reiz mit / ohne Reiz, Reiz von 1 h bis 2 h; `node tools/memory.js scenario 2 …`):
+
+| Einstellung | 1,5 h (Reiz liegt) | 2,5 h | 3 h | 4 h |
+|---|---|---|---|---|
+| vorher (τ_D 81 s, ohne Grenze, Körper wandert) | 3,7 / 2,1 · 3,6 / 0,6 | 0 / 0 · 0 / 0 | 0,7 / 0 · 1,3 / 0 | 0,2 / 0 · 0 / 0 |
+| τ_D 1800 s, Körper wandert | 3,4 / 0,5 · 2,6 / 1,1 | 3,1 / 0 · 2,0 / 0 | 2,8 / 0,6 · 0,1 / 0 | 0 / 2,1 · 0 / 0 |
+| ruhend, τ_D 81 s | 5,5 / 1,7 · 5,7 / 2,2 | 1,5 / 1,7 · 1,9 / 2,2 | 1,7 / 1,6 · 2,0 / 2,1 | 1,7 / 1,6 · 2,1 / 2,0 |
+| ruhend, τ_D 900 s, ohne Grenze | 2,6 / 1,5 · 2,1 / 1,6 | 1,6 / 1,4 · 1,9 / 1,5 | 1,2 / 1,4 · 1,3 / 1,4 | 1,3 / 1,4 · 1,5 / 1,5 |
+| **ruhend, τ_D 900 s, Grenze 0,7 (neu)** | 2,3 / 1,5 · 3,3 / 1,9 | **2,5 / 1,4 · 3,0 / 1,7** | **1,9 / 1,4 · 2,2 / 1,6** | 1,6 / 1,4 · 1,7 / 1,5 |
+| ruhend, τ_D 1800 s, Grenze 0,7 | 2,5 / 1,2 · 2,0 / 1,3 | 2,8 / 1,4 · 2,2 / 1,4 | 2,5 / 1,3 · 1,9 / 1,4 | 1,8 / 1,3 · 1,7 / 1,3 |
+
+- Wandert der Körper, verliert auch die Kontrolle ihre Adern am Messort. Dann ist kein Gedächtnis
+  messbar, gleich wie langsam die Röhren sind.
+- Im ruhenden Netz mit der alten Röhrenzeit ist die Prägung kräftig, verschwindet aber sofort mit
+  dem Reiz.
+- Erst langsame Röhren **und** begrenztes Volumen zusammen lassen eine Spur, die 1–2 h nach dem
+  Entfernen des Reizes noch messbar ist. Danach verblasst sie. Ein dauerhaftes Gedächtnis über
+  viele Stunden ist das noch nicht.
+- Die Prägung während des Reizes ist mit langsamen Röhren schwächer (2–3 % statt 5–6 %).
+
+**Folgen für die übrigen Versuche** (Testsuite bei 389×287): Petrischale, U-Falle, Diät, Brücke,
+Licht und Signal bestehen weiter. Der Kälterhythmus verlangsamt die Front zum erwarteten Zeitpunkt
+auf 63 % statt auf 30 % (Testschwelle war 60 %).
+
 ## 4. Quellen (Links)
 
 - Reid et al. 2012, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC3491460

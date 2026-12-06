@@ -406,7 +406,10 @@
       // with √(K−1), or the tubes to outlying sources starve (measured on the Tokyo map)
       // plasmodium: the tubes adapt at the organism's current rate (temperature, humidity)
       // and per second of simulated time (s.rate: per calibration step, REVIEW.md M1)
-      const dt = s.model === 'plasmodium' ? p.tdt * s.activity * s.rate : p.tdt, gamma = p.gamma, mu = p.mu;
+      // tubeTau > 0: the relaxation time in seconds (REVIEW.md M5)
+      const dt = s.model !== 'plasmodium' ? p.tdt
+        : p.tubeTau > 0 ? p.tubeEvery * s.secPerStep * s.activity / p.tubeTau : p.tdt * s.activity * s.rate;
+      const gamma = p.gamma, mu = p.mu;
       const gain = p.flow * this.flowScale * Math.sqrt(Math.max(1, act.length - 1));
       this.computeLight();
       const light = this.light, ld = p.lightDecay;
@@ -485,9 +488,36 @@
           }
         }
       }
+      if (bio && p.tubeVol > 0) this.capVolume(p.tubeVol, Math.min(1, dt));
       if (bio) this.signalStep(p.tubeEvery * s.secPerStep * s.activity);
       this.splat();
       this.solveMs = this.solveMs * 0.8 + ((typeof performance !== 'undefined' ? performance : Date).now() - t0) * 0.2;
+    }
+
+    // ---- limited volume (REVIEW.md M5; Marbach et al. 2023, Kramar & Alim 2021) -----
+    // The protoplasm in the tubes is part of a body of limited mass: when the network holds
+    // more than `perNode` volume (√D·L, Poiseuille) per covered node, all tubes shrink in
+    // proportion, so a tube can only widen at the expense of the others. `a` (0..1) is the
+    // share of the excess removed in this update (the tubes' own relaxation rate).
+    tubeVolume() {
+      let v = 0;
+      for (const d of DIRS) {
+        const D = this.D[d], open = this.open[d], L = this.len[d];
+        for (let j = this.O, e = this.O + this.G; j < e; j++) if (open[j] && D[j] > D_MIN) v += Math.sqrt(D[j]) * L;
+      }
+      return v;
+    }
+    capVolume(perNode, a) {
+      const O = this.O, e = O + this.G, cover = this.cover;
+      let nodes = 0;
+      for (let j = O; j < e; j++) if (cover[j] > 0.05) nodes++;
+      const V = this.tubeVolume(), cap = perNode * nodes;
+      if (!(V > cap) || cap <= 0) return;
+      const f = Math.pow(cap / V, 2 * a);   // D ∝ r⁴, V ∝ r²: scaling D by f² scales V by f
+      for (const d of DIRS) {
+        const D = this.D[d], open = this.open[d];
+        for (let j = O; j < e; j++) if (open[j] && D[j] > D_MIN) D[j] = Math.max(D_MIN, D[j] * f);
+      }
     }
 
     // ---- signal (Alim et al. 2017) --------------------------------------------

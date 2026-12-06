@@ -3,7 +3,7 @@
 //
 //   node tools/memory.js stimulus [seeds]   petri dish grown 12 000 steps, stimulus on the strongest
 //                                           vein away from food, removed after 1 h (SCIENCE.md 3.7)
-//   node tools/memory.js scenario [seeds]   scenario "Gedächtnis" against "Gedächtnis −"
+//   node tools/memory.js scenario [seeds] [name=value ...]   scenario "Gedächtnis" against "Gedächtnis −"
 //
 // Prints the tube volume (√D·L, Poiseuille) within 20 cells of the stimulus as a share of the
 // whole network, "with / without"; in brackets the old measure (sum of D, weights r⁴).
@@ -31,6 +31,7 @@ const pc = (v) => (v * 100).toFixed(1);
 function stimulus(seed, emit) {
   const s = new Sim(389, 287);
   applyScenario(s, SCENARIOS.find((x) => x.id === 'dish'), seed);
+  Object.assign(s.p, over);
   s.p.sigEmit = 0;
   for (let i = 0; i < 12000; i++) s.step();
   let best = -1, bv = 0;
@@ -57,6 +58,7 @@ function stimulus(seed, emit) {
 function scenario(seed, id) {
   const s = new Sim(389, 287);
   applyScenario(s, SCENARIOS.find((x) => x.id === id), seed);
+  Object.assign(s.p, over);
   const out = {};
   for (const [label, h] of [['1 h', 1], ['1,5 h', 1.5], ['2 h', 2], ['2,5 h', 2.5], ['3 h', 3], ['4 h', 4], ['6 h', 6]]) {
     while (s.seconds < h * 3600) s.step();
@@ -66,8 +68,9 @@ function scenario(seed, id) {
 }
 
 const mode = process.argv[2] || 'stimulus', seeds = +(process.argv[3] || (mode === 'stimulus' ? 3 : 2));
+const over = Object.fromEntries(process.argv.slice(4).map((kv) => { const [k, v] = kv.split('='); return [k, +v]; }));
 for (let seed = 1; seed <= seeds; seed++) {
-  const on = mode === 'stimulus' ? stimulus(seed, 0.5) : scenario(seed, 'memory');
+  const on = mode === 'stimulus' ? stimulus(seed, over.sigEmit ?? 0.5) : scenario(seed, 'memory');
   const off = mode === 'stimulus' ? stimulus(seed, 0) : scenario(seed, 'memory-control');
   const cells = Object.keys(on).map((k) => k === 'before'
     ? `vorher ${pc(on[k][0])} % (${pc(on[k][1])})`

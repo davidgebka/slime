@@ -92,6 +92,8 @@
         { k: 'pressure', label: 'Wachstumsdruck', min: 0, max: 1, step: 0.05 },
         { k: 'tipRetract', label: 'Fadenenden einziehen', min: 1, max: 30, step: 1, unit: '×' },
         { k: 'tear', label: 'Schleifen reißen', min: 0, max: 0.5, step: 0.01 },
+        { k: 'tubeTau', label: 'Aderzeit', min: 0, max: 3600, step: 60, unit: 's', symbol: 'τ' },
+        { k: 'tubeVol', label: 'Adervolumen je Knoten', min: 0, max: 2, step: 0.05 },
         // bitter substances and habituation (Phase 3c)
         { k: 'bitterW', label: 'Bitterstoff meiden', min: 0, max: 5, step: 0.1 },
         { k: 'uptake', label: 'Aufnahme des Bitterstoffs', min: 0.5, max: 48, step: 0.5, unit: 'h' },

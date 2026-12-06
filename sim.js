@@ -115,6 +115,11 @@
     pulsePeriod: 90,   // seconds per contraction cycle (1–2 min, Alim et al. 2013)
     waveLen: 1,        // contraction wavelength in body lengths (Alim et al. 2013)
     shearDelay: 120,   // seconds the tube radius lags behind the shear (Marbach et al. 2023)
+    // tube radius: relaxation time and limited volume (REVIEW.md M5). After a local stimulus,
+    // tubes all over the network change their size within about 15 min (Kramar & Alim 2021);
+    // before, the tubes relaxed in 81 s (tdt), and an imprint vanished within minutes
+    tubeTau: 900,      // s: relaxation time of a tube's radius (0: use tdt as the abstract models)
+    tubeVol: 0.7,      // cap on the tube volume Σ√D·L per covered node: tubes compete for it (0: off)
     pressure: 0.3,     // a full reserve speeds up growth at the margin
     whole: 1,          // keep the body in one piece (digital topology, see cuts())
     wholeMove: 0,      // … also when moving off ground with at least this much slime (0: always, >1: never)

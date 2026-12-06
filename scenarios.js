@@ -406,9 +406,10 @@
       text: 'kontrolle ohne licht · das netz zieht sich auf die gerade verbindung zurück' },
     { id: 'refraction', name: 'Lichtgrenze', model: 'tubes', build: buildRefraction, params: { tdt: 0.15, lightDecay: 1 },
       text: 'nakagaki 2007 · die untere hälfte ist beleuchtet · die röhre knickt an der grenze und läuft im licht kürzer' },
-    { id: 'memory', name: 'Gedächtnis', model: 'plasmodium', build: buildMemory(true),
+    // a resting network: no resorption at the rear, so the body does not migrate away from it
+    { id: 'memory', name: 'Gedächtnis', model: 'plasmodium', build: buildMemory(true), params: { turnover: 0 },
       text: 'kramar & alim 2021 · fertiges adernetz · nach 1 h kommt ein futterreiz auf eine ader, nach 2 h wird er entfernt · bleibt eine spur?' },
-    { id: 'memory-control', name: 'Gedächtnis −', model: 'plasmodium', build: buildMemory(false),
+    { id: 'memory-control', name: 'Gedächtnis −', model: 'plasmodium', build: buildMemory(false), params: { turnover: 0 },
       text: 'kontrolle · dasselbe netz ohne reiz' },
     { id: 'empty', name: 'Leer', model: null, build: () => {}, text: 'leere schale · baue selbst' },
   ];
