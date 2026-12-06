@@ -153,9 +153,13 @@ viel Zucker, Hitzetod, tägliches Gewöhnungstraining über Tage als Szenario.
 - **Entstanden oder eingebaut (M2):** Jeder Versuch in EXPERIMENTS.md ist eingeordnet.
 - **Röhrenvolumen (M5.3):** `shareVolume()` misst √D·L statt ΣD. Die Tabellen sind neu
   gemessen (SCIENCE.md 3.7, EXPERIMENTS.md „Gedächtnis“).
-- **Offen aus dem Review:** Röhrenzeitskala und Volumenerhaltung (M5), Statistik mit mehr
-  Seeds (M4), Sensitivitätsanalyse (M3), Netzmaße exakt nach Tero (M7), Löser-Konvergenz (M8).
-  Für M1 außerdem: Nachbarschaften der Körperregeln in mm.
+- **Röhrenzeit und Volumen (M5):** τ_D = 15 min, Volumen begrenzt; der Gedächtnis-Versuch zeigt
+  eine Spur bis 2 h nach dem Reiz (SCIENCE.md 3.10).
+- **Statistik (M4):** `tools/stats.js`, 149 Läufe mit 20–24 Seeds, Rohdaten in `data/`
+  (SCIENCE.md 3.11). `ONLY=<regex> node test/run.js` führt einzelne Tests aus.
+- **Offen aus dem Review:** Sensitivitätsanalyse (M3), Pumpe (M6), Netzmaße exakt nach Tero (M7),
+  Löser-Konvergenz (M8), ein Gedächtnis über viele Stunden. Für M1 außerdem: Nachbarschaften der
+  Körperregeln in mm.
 
 ## Werkzeuge zum Weitermachen
 
@@ -169,6 +173,7 @@ sich als `name=wert` anhängen und überschreiben die Standardwerte.
 | `tools/view.js` | ASCII-Ansicht eines Szenarios im Verlauf (Körper, Adern, Wände, Futter) | `N=9000 E=3000 GW=389 GH=287 node tools/view.js trap` |
 | `tools/life.js` | Körpergröße und Vorrat über die Zeit | `node tools/life.js trap-coated 389 287 8000` |
 | `tools/convergence.js` | dasselbe Szenario auf drei Rastern, Vergleich in mm², mm und s (SCIENCE.md 3.9) | `node tools/convergence.js dish 6 3` |
+| `tools/stats.js` | Versuche über viele Seeds mit Statistik (SCIENCE.md 3.11) | `node tools/stats.js jobs trap 24 \| xargs -P 4 -I{} sh -c "{} >> data/stats.jsonl"` |
 | `tools/memory.js` | Röhrenvolumen um einen Futterreiz, mit und ohne Signal (SCIENCE.md 3.7) | `node tools/memory.js stimulus 3` |
 | `tools/training.js` | Gewöhnungstraining über Tage auf der Chinin-Brücke (Tage, Pausentage, `stay` = Stunden pro Tag) | `node tools/training.js 6 2 stay=8 seed=4` |
 

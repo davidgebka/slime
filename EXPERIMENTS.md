@@ -41,7 +41,7 @@ Ein nachgebildeter Versuch kann zweierlei zeigen (REVIEW.md, M2):
 | Brücke, Training | eingebaut | stoffspezifische Gewöhnung, Speicher je Stoff, Vergessen | die Streuung zwischen Seeds; das Ansammeln über Tage aus Aufnahme und Halbwertszeit |
 | Kälterhythmus | eingebaut | Oszillatorbank, Lernregel und Verlangsamung bei Erwartung | – |
 | Licht, Lichtgrenze | entstanden | schnellerer Röhrenabbau im Licht (wie im Modell von Nakagaki 2007) | Ausweichen und Knick an der Grenze |
-| Gedächtnis | eingebaut (Prägung) | Weiten der Röhren mit viel Signal | die *dauerhafte* Prägung wäre entstanden, ist aber nicht erreicht |
+| Gedächtnis | eingebaut (Prägung), teilweise (Spur danach) | Weiten der Röhren mit viel Signal; Röhrenzeit und Volumengrenze an diesem Versuch gewählt | die Spur 1–2 h nach dem Reiz |
 
 ---
 
@@ -61,6 +61,8 @@ Ein nachgebildeter Versuch kann zweierlei zeigen (REVIEW.md, M2):
     4–6 von 7 Quellen (Test „dish“).
   - Messwerte nach 12 000 Schritten (≈ 14 h, 389×287, Seeds 1–3): siehe Tabelle in
     SCIENCE.md 3.8.
+- **Statistik** (20 Seeds, 13,5 h, SCIENCE.md 3.11): verbunden Median 4 Quellen; Kosten 2,12
+  (IQR 2,00–2,59), Umweg 1,51 (1,44–1,65), Ausfallsicherheit 44 % (40–51 %).
 - **Abweichungen.**
   - Das Netz bleibt nah an einem Baum mit einzelnen Schleifen. Im Original bleiben, je nach
     Futtermenge, mehr Querverbindungen.
@@ -130,13 +132,14 @@ Ein nachgebildeter Versuch kann zweierlei zeigen (REVIEW.md, M2):
   - U-Barriere, unter der der Duft durchdiffundiert.
   - Glukose hinter dem Boden.
   - „+“: die ganze Schale ist mit Schleim beschichtet.
-- **Ergebnis** (389×287, 6 Seeds, bis 30 000 Schritte ≈ 34 h):
-  - sauber 6/6 nach 16–33 h;
-  - beschichtet 0/6.
-  - Beides ist als Test abgesichert.
+- **Ergebnis** (389×287, je 24 Seeds bis 120 h wie bei Reid, `tools/stats.js`, SCIENCE.md 3.11):
+  - sauber 24/24 (95 %-KI 86–100 %), Median 21 h bis zum Futter;
+  - beschichtet 12/24 (31–69 %), Median 81 h, keiner vor 48 h; alle leben am Ende;
+  - sauber gegen beschichtet p < 0,001 (Fisher); gegen Reid sauber p = 1,0, beschichtet p = 0,38.
+  - Der Test prüft Seed 1 bis 34 h: sauber entkommt, beschichtet nicht.
 - **Abweichungen.**
-  - Gemessen sind 34 h statt 120 h. Auf beschichtetem Agar entkam bis dahin keiner; bei Reid
-    entkam ein Drittel.
+  - Keine statistisch nachweisbare. Früher stand hier „beschichtet 0/6 in 34 h“. Das lag an der
+    kurzen Beobachtung: Auf beschichtetem Agar entkommt der Pilz erst nach 2–5 Tagen.
 
 ## Diät und Diät −
 
@@ -152,6 +155,9 @@ Ein nachgebildeter Versuch kann zweierlei zeigen (REVIEW.md, M2):
 - **Ergebnis** (389×287, 3 Seeds, 8000 Schritte):
   - die Kost erreicht 62–64 % Eiweiß; der einfache Mittelwert der Futter wäre 55 %;
   - der Körper wird etwa 4,5-mal so groß wie in der Kontrolle.
+- **Statistik** (20 Seeds, SCIENCE.md 3.11): Kost 62,8 % Eiweiß (95 %-KI 61,5–64,0 %), in allen
+  20 Seeds über dem einfachen Mittel von 55 % (p < 0,001); Körper 4,1-mal so groß wie mit Zucker
+  allein.
 - **Abweichungen.**
   - Die Regelung erreicht 67 % nicht ganz.
   - Der Wachstumseinbruch bei sehr viel Zucker fehlt.
@@ -199,6 +205,10 @@ Ein nachgebildeter Versuch kann zweierlei zeigen (REVIEW.md, M2):
     fast so schnell wie ohne Stoff. Bei Seed 3 und 5 findet er die Brücke an manchen Tagen
     gar nicht. Diese Streuung hat schon der ungewöhnte Pilz.
   - Nach der Pause wird er bei Seed 1, 2 und 6 wieder langsamer, bei Seed 4 nicht.
+- **Statistik** (20 Seeds, SCIENCE.md 3.11), Stunden bis zum Futter, Median: ohne Stoff 1,9;
+  ungewöhnt 4,0 (4 von 20 nicht in 13,5 h); gewöhnt 2,5. Ungewöhnt langsamer in 19/20, gewöhnt
+  schneller in 19/20 (je p < 0,001). Koffein nach Chinin-Gewöhnung ist in jedem Seed bitgleich mit
+  ungewöhnt: Die Stoffspezifität ist eingebaut.
 - **Abweichungen.**
   - Die Rückkehr der Abneigung nach der Pause ist schwächer als bei Boisseau: dort kehrt sie
     ganz zurück, hier nur teilweise.
@@ -226,6 +236,10 @@ Ein nachgebildeter Versuch kann zweierlei zeigen (REVIEW.md, M2):
   - um 4 h fällt sie ohne Reiz auf 3,6 mm/h, die Kontrolle bleibt bei 10,7 mm/h;
   - ein einzelner Schub 6,5 h nach dem ersten ruft die Verlangsamung 60 min später wieder
     hervor.
+- **Statistik** (20 Seeds, SCIENCE.md 3.11): Zum erwarteten Zeitpunkt sinkt die Front auf 53 %
+  der vorherigen Geschwindigkeit (IQR 36–73 %), in der Kontrolle auf 104 % (87–119 %);
+  langsamer als die Kontrolle in 15/20 Seeds, p = 0,009. Seed 1: 63 % (bis zur Überarbeitung
+  nach REVIEW.md M5: 30 %).
 - **Abweichungen.** Das Modell lernt jeden Abstand von 40–90 min. Saigusa sahen bei 40 und
   80 min keinen Effekt.
 
@@ -291,8 +305,8 @@ Ein nachgebildeter Versuch kann zweierlei zeigen (REVIEW.md, M2):
 
 ## Gedächtnis und Gedächtnis −
 
-- **Art.** Die Prägung während des Reizes ist eingebaut (`sigGrow`); ein Gedächtnis danach
-  wäre entstanden, ist aber nicht erreicht.
+- **Art.** Die Prägung während des Reizes ist eingebaut (`sigGrow`). Die Spur danach entsteht
+  aus langsamen Röhren und begrenztem Volumen; beide sind aber an diesem Versuch eingestellt.
 - **Vorbild.** Kramar & Alim 2021 (*PNAS* 118:e2007815118):
   - ein Futterreiz auf einem Adernetz setzt einen Signalstoff frei;
   - der Stoff wandert mit dem Plasmastrom und weitet die Adern in seiner Nähe, die übrigen
@@ -303,25 +317,29 @@ Ein nachgebildeter Versuch kann zweierlei zeigen (REVIEW.md, M2):
   - Modell Plasmodium. Die Simulation startet mit einem fertigen Netz:
     - sieben Futterquellen, sechs auf einem Ring und eine in der Mitte;
     - Adern entlang des Rings und drei Speichen;
-    - die Adern tragen schon kräftige Röhren und liegen auf Schleim.
+    - die Adern tragen schon kräftige Röhren und liegen auf Schleim;
+    - ruhendes Netz: kein Rückbau am Hinterende (`turnover` = 0), sonst wandert der Körper aus
+      dem Netz weg (SCIENCE.md 3.10).
   - Nach 1 h landet ein Futterreiz auf der kräftigsten Ader nahe der Mitte zwischen zwei
     Ringquellen. Nach 2 h wird er entfernt.
   - „−“: dasselbe Netz ohne Reiz. Gemessen wird an derselben Stelle.
-- **Ergebnis** (389×287, Seeds 1 und 2, `node tools/memory.js scenario 2`): Anteil des
-  Röhrenvolumens (√D·L der sichtbaren Röhren, SCIENCE.md 3.7) im Umkreis von 20 Zellen um den
-  Reiz, mit / ohne Reiz. In Klammern das alte Maß (Summe von D, gewichtet dicke Röhren mit r⁴).
+- **Ergebnis** mit langsamen Röhren (τ_D = 15 min) und begrenztem Volumen (SCIENCE.md 3.10),
+  20 Seeds (`tools/stats.js`, SCIENCE.md 3.11). Anteil des Röhrenvolumens (√D·L der sichtbaren
+  Röhren) im Umkreis von 20 Zellen um den Reiz, mit / ohne Reiz, Mediane:
 
-  | Seed | 1 h (vorher) | 1,5 h | 2 h | 2,5 h | 3 h | 4 h | 6 h |
-  |---|---|---|---|---|---|---|---|
-  | 1 | 0,9 % (0,5) | 3,7 / 2,1 % (3,9 / 1,4) | 3,7 / 0,0 % (3,7 / 0,1) | 0 / 0 % (0,1 / 0) | 0,7 / 0 % (0,5 / 0) | 0,2 / 0 % (0,2 / 0) | 0,2 / 1,3 % (0,1 / 1,0) |
-  | 2 | 0,8 % (0,5) | 3,6 / 0,6 % (2,9 / 0,4) | 2,8 / 0 % (2,5 / 0) | 0 / 0 % (0,1 / 0) | 1,3 / 0 % (0,8 / 0) | 0 / 0 % (0 / 0) | 0 / 0 % (0 / 0) |
+  | | 1,5 h (Reiz liegt) | 2 h | 2,5 h | 3 h | 4 h | 6 h |
+  |---|---|---|---|---|---|---|
+  | mit / ohne | 3,3 / 1,7 % | 3,3 / 1,7 % | 2,3 / 1,6 % | 1,95 / 1,6 % | 1,6 / 1,5 % | 1,5 / 1,5 % |
+  | mit > ohne | 20/20 | 19/20 | 19/20 | 15/20 | 14/20 | 13/20 |
+  | Wilcoxon | p < 0,001 | p < 0,001 | p < 0,001 | p = 0,003 | p = 0,014 | p = 0,10 |
 
-  - Solange der Reiz liegt, wachsen die Adern um ihn deutlich, das ist als Test abgesichert.
-  - 30 min nach dem Entfernen ist die Spur weg.
+  - Solange der Reiz liegt, wachsen die Adern um ihn.
+  - Nach dem Entfernen bleibt eine Spur, die über 1–2 h verblasst. Der Test prüft Seed 1 nach
+    45 min Reiz und 30 min nach dem Entfernen.
+  - Bis zur Überarbeitung (Röhrenzeit 81 s, kein Volumen, wandernder Körper) war die Spur
+    30 min nach dem Entfernen weg (SCIENCE.md 3.7 und 3.10).
 - **Abweichungen.**
-  - **Das Gedächtnis ist nicht erreicht**, wie schon in Phase 4 (SCIENCE.md 3.7).
-  - Das fertige Netz bleibt nicht ruhig: Der Körper wächst und wandert, und die Adern
-    passen sich in etwa einer Minute dem Fluss an. Nach einer halben Stunde liegen die Adern
-    schon anders als am Start.
-  - Ein dauerhaftes Gedächtnis bräuchte Adern, die nach dem Ausdünnen endgültig verschwinden
-    und den Körper dort zurückziehen. Das ist offen.
+  - Ein Gedächtnis über 1–2 h ist erreicht, ein dauerhaftes über viele Stunden nicht.
+  - Röhrenzeit und Volumengrenze wurden an diesem Versuch ausgewählt (REVIEW.md, M3).
+  - Das ruhende Netz ist eine Versuchsbedingung. Im Modell wandert der Körper auf eigenem Schleim
+    sonst immer weiter.

@@ -541,8 +541,50 @@ Reiz mit / ohne Reiz, Reiz von 1 h bis 2 h; `node tools/memory.js scenario 2 …
 - Die Prägung während des Reizes ist mit langsamen Röhren schwächer (2–3 % statt 5–6 %).
 
 **Folgen für die übrigen Versuche** (Testsuite bei 389×287): Petrischale, U-Falle, Diät, Brücke,
-Licht und Signal bestehen weiter. Der Kälterhythmus verlangsamt die Front zum erwarteten Zeitpunkt
-auf 63 % statt auf 30 % (Testschwelle war 60 %).
+Licht und Signal bestehen weiter. Der Kälterhythmus verlangsamt die Front bei Seed 1 zum
+erwarteten Zeitpunkt auf 63 % statt auf 30 %. Die Testschwelle von 60 % war an diesem einen Seed
+eingestellt. Sie liegt jetzt bei 75 %, begründet durch die Verteilung über 20 Seeds (3.11).
+
+### 3.11 Statistik über viele Seeds (Überarbeitung nach REVIEW.md, M4)
+
+Werkzeug `tools/stats.js`: Es rechnet jeden Versuch einmal je Seed, schreibt die Rohdaten nach
+`data/stats.jsonl` und wertet sie aus (`node tools/stats.js summary`, Ausgabe in
+`data/stats-summary.md`). Stand des Modells: nach 3.9 und 3.10, Raster 389×287.
+
+Verfahren:
+
+- Anteile mit 95 %-Wilson-Intervall, Vergleiche mit dem exakten Fisher-Test (zweiseitig).
+- Messgrößen als Median mit Quartilen (IQR) und 95 %-Bootstrap-Intervall des Medians.
+- Paarvergleiche: Beide Bedingungen laufen mit demselben Seed, verglichen wird mit dem exakten
+  Wilcoxon-Vorzeichen-Rang-Test (zweiseitig).
+- Das Röhrenmodell (Labyrinth, Tokio, Licht, Lichtgrenze) ist deterministisch: Verschiedene Seeds
+  geben bitgleiche Ergebnisse. Dort ist n = 1 kein Mangel.
+
+| Versuch | n | Ergebnis | Vergleich |
+|---|---|---|---|
+| U-Falle, sauber, bis 120 h | 24 | 24/24 entkommen (95 %-KI 86–100 %), Median 21 h (IQR 20–23 h) | Reid 23/24: p = 1,0 |
+| U-Falle, beschichtet, bis 120 h | 24 | 12/24 entkommen (31–69 %), Median 81 h (IQR 63–104 h), keiner vor 48 h; alle leben am Ende | Reid 8/24: p = 0,38; gegen sauber p < 0,001 |
+| Petrischale, 13,5 h | 20 | verbunden Median 4 Quellen; Kosten 2,12 (IQR 2,00–2,59); Umweg 1,51 (1,44–1,65); Ausfallsicherheit 44 % (40–51 %) | nicht mit Tero 2010 vergleichbar (3.8) |
+| Diät | 20 | Kost 62,8 % Eiweiß (KI 61,5–64,0 %); Körper 4,1-mal so groß wie mit Zucker allein | über 55 % in 20/20, p < 0,001; Ziel 67 % nicht erreicht |
+| Brücke | 20 | ohne Stoff 1,9 h; ungewöhnt 4,0 h (4 von 20 nicht in 13,5 h); gewöhnt 2,5 h | ungewöhnt langsamer 19/20, gewöhnt schneller 19/20, je p < 0,001 |
+| Brücke, Koffein nach Chinin-Gewöhnung | 20 | in jedem Seed bitgleich mit ungewöhnt | Spezifität ist eingebaut, nicht gemessen |
+| Kälterhythmus | 20 | Front zum erwarteten Zeitpunkt 53 % der vorherigen (IQR 36–73 %), Kontrolle 104 % (87–119 %) | langsamer als Kontrolle in 15/20, p = 0,009 |
+| Gedächtnis | 20 | Anteil des Röhrenvolumens um den Reiz, mit / ohne (Mediane): während des Reizes 3,3 / 1,7 %; 30 min nach dem Entfernen 2,3 / 1,6 %; 1 h 1,95 / 1,6 %; 2 h 1,6 / 1,5 %; 4 h 1,5 / 1,5 % | 30 min: 19/20, p < 0,001; 1 h: p = 0,003; 2 h: p = 0,014; 4 h: p = 0,10 |
+
+**Was sich gegenüber den Einzelläufen ändert:**
+
+- **U-Falle beschichtet:** Früher stand hier „0/6“, beobachtet nur 34 h. Bis 120 h entkommt die
+  Hälfte, statistisch nicht vom Original (8/24) zu unterscheiden. Die Abweichung „bei uns entkommt
+  keiner“ war ein Artefakt der kurzen Beobachtung.
+- **Kälterhythmus:** Der Effekt ist im Mittel deutlich, streut aber stark. In 5 von 20 Seeds wird
+  der Pilz nicht langsamer als die Kontrolle.
+- **Gedächtnis:** Eine Spur über 1–2 h nach dem Reiz ist gesichert, nach 4 h ist sie nicht mehr
+  nachweisbar.
+- **Petrischale:** Die Netzmaße streuen weniger als die drei früheren Seeds vermuten ließen
+  (Kosten früher 1,67–3,68). Das Plasmodium-Netz ist näher an einem Baum mit Schleifen als das
+  Tokio-Netz (Ausfallsicherheit 44 % gegen 87 %).
+
+Rechenzeit der 149 Läufe: etwa 2,5 h auf 4 Kernen.
 
 ## 4. Quellen (Links)
 

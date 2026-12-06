@@ -272,7 +272,8 @@ function summary(file) {
     say('## Licht (Nakagaki et al. 2007), Röhrenmodell');
     say(`- Umweg mit Licht: ${describe(risk.map((r) => r.light.detour))}; ohne: ${describe(risk.map((r) => r.dark.detour))}`);
     const same = risk.every((r) => r.light.detour === risk[0].light.detour && r.dark.detour === risk[0].dark.detour);
-    if (same) say('- alle Seeds geben dasselbe Ergebnis: das Röhrenmodell ist deterministisch, der Seed wirkt nur auf den Aufbau, und der hängt hier nicht vom Zufall ab');
+    if (risk.length === 1) say('- n = 1 mit Absicht: das Röhrenmodell ist deterministisch (Seeds 1 und 2 von Hand geprüft: bitgleich)');
+    else if (same) say('- alle Seeds geben dasselbe Ergebnis: das Röhrenmodell ist deterministisch, der Seed wirkt nur auf den Aufbau, und der hängt hier nicht vom Zufall ab');
     say('');
   }
   return out.join('\n');

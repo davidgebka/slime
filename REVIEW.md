@@ -480,8 +480,22 @@ vergleichen. Unterscheiden sich die Ergebnisse, gehört das als Einschränkung i
 | M2 Einordnung entstanden oder eingebaut | **umgesetzt** | Tabelle und je Versuch eine Zeile „Art“ in EXPERIMENTS.md |
 | M5.3 Röhrenvolumen √D·L | **umgesetzt** | `shareVolume()` statt `shareD()`; Tabellen in SCIENCE.md 3.7 und EXPERIMENTS.md neu gemessen, altes Maß in Klammern (`tools/memory.js`). Am Befund ändert sich nichts: Prägung während des Reizes ja, Gedächtnis danach nein |
 
-Hinweis zu M5.1: Die Röhrenzeit ist jetzt auf jedem Raster 81 s statt 54–121 s. Sie bleibt damit
-viel kürzer als der Netzumbau im Labor. Dieser Punkt ist weiter offen.
+## 7b. Stand der Umsetzung (Prio 2: M4 und M5)
+
+| Maßnahme | Stand | Ergebnis |
+|---|---|---|
+| M5 Röhrenzeit und Volumen | **umgesetzt** | Röhrenzeit τ_D = 900 s in physikalischer Zeit (vorher 81 s); Röhrenvolumen Σ√D·L je bedecktem Knoten auf 0,7 begrenzt; Gedächtnis-Versuch mit ruhendem Netz. Erstmals bleibt nach dem Reiz eine Spur, gesichert über 20 Seeds bis 2 h danach (30 min: p < 0,001; 2 h: p = 0,014), nach 4 h nicht mehr nachweisbar. Beide Werte sind an diesem Versuch ausgewählt (M3 bleibt offen). SCIENCE.md 3.10 |
+| M4 Statistik | **umgesetzt** | `tools/stats.js` mit Wilson, Fisher, Wilcoxon und Bootstrap; 149 Läufe, Rohdaten in `data/stats.jsonl`, Auswertung in `data/stats-summary.md`. U-Falle bis 120 h mit je 24 Seeds: sauber 24/24, beschichtet 12/24, beides nicht vom Original unterscheidbar (p = 1,0 bzw. 0,38). Die frühere Abweichung „beschichtet 0/6“ war ein Artefakt der kurzen Beobachtung. SCIENCE.md 3.11 |
+
+Weitere Befunde aus M4:
+
+- Die Stoffspezifität der Gewöhnung ist in jedem Seed bitgleich mit dem ungewöhnten Lauf. Sie ist
+  vollständig eingebaut (bestätigt M2).
+- Der Kälterhythmus wirkt im Mittel (p = 0,009), aber nur in 15 von 20 Seeds. Die Testschwelle
+  war an Seed 1 eingestellt und ist jetzt aus der Verteilung begründet.
+- Das Röhrenmodell ist deterministisch. Für Labyrinth, Tokio und Licht ist n = 1 korrekt.
+
+Noch offen: M3 (Sensitivitätsanalyse), M6, M7, M8 und die Punkte aus Abschnitt 5.
 
 ## 8. Fazit
 
