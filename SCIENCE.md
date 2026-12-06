@@ -173,6 +173,10 @@ Zelle. Gemessen wandert die Front etwa 0,047 Zellen pro Schritt. Bei einer Zielg
 von 1,5 cm/h (1.3) ergibt das 2,7 s pro Schritt; bei gröberen Rastern entsprechend länger.
 Uhr und Maßstab (1 cm) stehen im Bild.
 
+Seit der Überarbeitung nach dem Review (Abschnitt 3.9) gelten die Schrittraten des Plasmodiums
+für das Eichraster mit 389 Zellen Schalenbreite (0,36 mm, 4,05 s je Schritt). Auf anderen
+Rastern werden sie in Raten pro Sekunde umgerechnet.
+
 **U-Falle, Ergebnis.** Raster 389×287 (etwa 4 s pro Schritt), sechs Seeds, je bis 14 000
 Schritte (etwa 16 h simulierte Zeit):
 
@@ -303,17 +307,27 @@ das Modell nicht ab.
 Test (Petrischale 389×287, Netz nach 12 000 Schritten gereift, Reiz: Futter von 3 Zellen
 Radius auf der kräftigsten Ader abseits des Futters; Kontrolle: dasselbe Futter ohne Signal):
 nach 10 min ist das Signal auf kräftigen Röhren 2,4-mal so hoch wie auf dünnen gleich weit
-weg; nach 30 min liegen 46 % des Röhrenvolumens im Umkreis von 20 Zellen um den Reiz,
-ohne Signal 22 % (Seeds 2 und 3: etwa das Doppelte ebenso).
+weg; nach 30 min liegen 47 % des Röhrenvolumens im Umkreis von 20 Zellen um den Reiz,
+ohne Signal 27 %.
+
+**Röhrenvolumen.** Gemessen wird das Volumen der sichtbaren Röhren (D·γ ≥ 0,03). Nach
+Hagen–Poiseuille ist D ∝ r⁴, das Volumen einer Röhre also ∝ r²·L ∝ √D·L (`shareVolume()`).
+Bis zur Überarbeitung nach dem Review summierte die Messung D selbst, und dicke Röhren gingen
+mit r⁴ ein (REVIEW.md, M5.3). Die Werte in Klammern sind dieses alte Maß.
 
 Anteil des Röhrenvolumens um den Reiz (mit Signal / ohne), Seeds 1–3; der Reiz wird nach
-1 h entfernt:
+1 h entfernt (`node tools/memory.js stimulus 3`):
 
 | Seed | vorher | 30 min | 1 h | 2 h | 6 h |
 |---|---|---|---|---|---|
-| 1 | 13,8 % | 50,5 / 21,6 % | 19,0 / 13,3 % | 4,1 / 3,4 % | 0,7 / 1,2 % |
-| 2 | 8,2 % | 21,8 / 11,7 % | 28,2 / 13,1 % | 2,3 / 6,2 % | 1,0 / 0,3 % |
-| 3 | 11,6 % | 12,5 / 6,2 % | 24,6 / 8,3 % | 3,5 / 9,3 % | 0,0 / 0,1 % |
+| 1 | 13,0 % (13,8) | 57,4 / 21,7 % (50,5 / 21,6) | 18,4 / 13,1 % (19,0 / 13,3) | 3,9 / 2,9 % (4,1 / 3,4) | 0,5 / 0,9 % (0,7 / 1,2) |
+| 2 | 6,4 % (8,2) | 16,7 / 12,7 % (21,8 / 11,7) | 26,9 / 16,2 % (28,2 / 13,1) | 0,7 / 3,3 % (2,3 / 6,2) | 0,0 / 0,0 % (1,0 / 0,3) |
+| 3 | 9,2 % (11,6) | 9,7 / 6,6 % (12,5 / 6,2) | 20,9 / 8,8 % (24,6 / 8,3) | 4,1 / 9,7 % (3,5 / 9,3) | 0,0 / 0,0 % (0,0 / 0,1) |
+
+Mit dem Volumenmaß ist der Unterschied durch das Signal kleiner, aber in allen drei Seeds
+nach 30 min und 1 h vorhanden. Am Befund ändert sich nichts. Der Test misst nach 30 min
+47 / 27 % statt 57 / 22 %: Er rechnet beide Läufe abwechselnd, und die Läufe teilen sich eine
+Zufallsquelle.
 
 **Gedächtnis: nicht erreicht.** Solange der Reiz liegt, prägt er das Netz deutlich. Eine
 Stunde nach dem Entfernen ist die Prägung weg; der Bereich um den Reiz wird in beiden Läufen
@@ -411,8 +425,8 @@ Weitere Versuche aus der offenen Liste (Einzelheiten in EXPERIMENTS.md):
   Weg im Licht schrumpft auf 100 / 81 / 57 %. Das ist als Test abgesichert. Neuer Regler
   „Lichtwirkung“ (`lightDecay`).
 - **Gedächtnis** (Kramar & Alim 2021). Das Szenario startet mit einem fertigen Netz; ein Reiz
-  liegt von 1 h bis 2 h. Solange er liegt, wachsen die Adern um ihn (3,9 % gegen 1,4 % des
-  Röhrenvolumens nach 30 min, Test). 30 min nach dem Entfernen ist die Spur weg:
+  liegt von 1 h bis 2 h. Solange er liegt, wachsen die Adern um ihn (3,7 % gegen 2,1 % des
+  Röhrenvolumens nach 30 min, Seed 1). 30 min nach dem Entfernen ist die Spur weg:
   **Gedächtnis weiterhin nicht erreicht.**
 - **Gewöhnung über Tage** (Boisseau 2016, `tools/training.js`):
   - Das Training wirkt bei 4 von 6 Seeds, die Erholung nach 2 Tagen Pause nur teilweise.
@@ -420,6 +434,68 @@ Weitere Versuche aus der offenen Liste (Einzelheiten in EXPERIMENTS.md):
     nichts an.
 - **CSV:** Der Export unter Abb. 3 enthält alle Messwerte zu jedem Abtastpunkt. Szenarien
   können jetzt Aktionen zeitlich planen (`sim.schedule`).
+
+### 3.9 Physikalische Zeit und Raster (Überarbeitung nach REVIEW.md)
+
+**Problem.** Das Raster hängt von der Fenstergröße ab, im Browser also vom Gerät. Bis hier
+wurde nur die Dauer eines Schritts mit der Zellgröße skaliert (`secPerStep` ∝ mm/Zelle), damit
+die Front in mm/h gleich schnell bleibt. Fast alle übrigen Raten galten aber pro Schritt und
+bedeuteten auf jedem Raster etwas anderes. Bei 260 / 389 / 584 Zellen Breite:
+
+- Der Duft fiel je 2,7 / 1,9 / 1,3 mm auf 1/e ab.
+- Die Röhren passten sich in 121 / 81 / 54 s an.
+- Nach 6 h hatte der Pilz 1563 / 2228 / 3523 mm² erkundet.
+
+**Regel jetzt** (nur Modell Plasmodium; Agenten, Röhren und Kombi zählen weiter Schritte):
+
+| Art | Größen | Umrechnung auf ein Raster mit Δx, Δt |
+|---|---|---|
+| am Rand des Körpers (bestimmt die Länge eines Schritts) | Bewegen (`ss`), Wachsen (`growth`, `growthFood`, `pressure`) | pro Schritt, unverändert |
+| Raten | Rückbau (`turnover`, `starve`, `tipRetract`, `tear`), Zerfall von Spur und Duft, Abgabe von Duft und Spur, Schleimablage, Fressen, Grundumsatz, Röhrenanpassung (`tdt`) | Rate pro Sekunde: Faktor bzw. 1 − (1 − k)^(Δt/Δt₀) |
+| Diffusion | Duft, Spur | Konstante in mm²/s: D·Δt/Δx², bei Bedarf in mehreren Durchgängen |
+| Längen | Sensordistanz `so` | in mm |
+| unverändert in Zellen | Nachbarschaften der Körperregeln (Zusammenhalt, Gedränge, Futterkontakt im 5×5-Feld), Knotengröße des Röhrengitters | – |
+
+Die Werte in `DEFAULTS` und in den Reglern gelten pro Schritt des Eichrasters (`refMM` = 140/389 mm,
+Δt₀ = 4,05 s). Dort ändert sich nichts: Die Läufe bei 389×287 sind bitgleich mit vorher, und alle
+Tests bestehen unverändert. Werkzeuge: `Sim.rate` (Δt/Δt₀), `Sim.cellScale` (Δx₀/Δx),
+`Sim.perStep()`, `Sim.diffuseN()`.
+
+**Konvergenz** (`node tools/convergence.js dish 6 3`, Petrischale, Seeds 1–3, Mittelwert):
+
+| Raster | Duft je e-Faktor | Röhren τ | erkundet nach 1 h | 3 h | 6 h | Körper nach 6 h | Quellen nach 6 h |
+|---|---|---|---|---|---|---|---|
+| vorher 260×192 | 2,66 mm | 121 s | 258 mm² | 1064 mm² | 1563 mm² | 121 mm² | 3,0 |
+| vorher 389×287 | 1,86 mm | 81 s | 483 mm² | 1594 mm² | 2228 mm² | 135 mm² | 4,3 |
+| vorher 584×430 | 1,28 mm | 54 s | 973 mm² | 2264 mm² | 3523 mm² | 149 mm² | 5,7 |
+| jetzt 260×192 | 1,86 mm | 81 s | 611 mm² | 1638 mm² | 2507 mm² | 153 mm² | 3,7 |
+| jetzt 389×287 | 1,86 mm | 81 s | 483 mm² | 1594 mm² | 2228 mm² | 135 mm² | 4,3 |
+| jetzt 584×430 | 1,86 mm | 81 s | 274 mm² | 1584 mm² | 1967 mm² | 126 mm² | 5,7 |
+
+- Duft und Röhrenzeit sind jetzt rasterunabhängig.
+- Die erkundete Fläche nach 3 h stimmt auf ±2 %, nach 6 h auf ±12 %. Vorher lag sie um mehr
+  als den Faktor 2 auseinander.
+- Nicht erreicht:
+  - In der ersten Stunde kehrt sich der Unterschied um: Auf dem feinen Raster erkundet der Pilz
+    weniger.
+  - Die Zahl erreichter Quellen hängt weiter vom Raster ab.
+  - Wahrscheinliche Ursachen sind die Nachbarschaften, die noch in Zellen zählen, und die
+    Bewegung der Front selbst.
+- Gemessen wurde ein Szenario mit 3 Seeds. Die Streuung zwischen Seeds ist ähnlich groß wie
+  die verbliebenen Unterschiede.
+
+Zwischenstände der Umstellung (erkundete Fläche nach 3 h; das Eichraster 389×287 ist in allen
+Ständen gleich, 1594 mm² im Mittel über 3 Seeds):
+
+| Stand | Seeds | 260×192 | 584×430 |
+|---|---|---|---|
+| vorher | 3 | 1064 mm² | 2264 mm² |
+| Zerfall, Abgabe, Diffusion, Fressen, Grundumsatz, Röhren in physikalischer Zeit | 3 | 1073 mm² | – |
+| zusätzlich Rückbau als Rate | 2 | 817 mm² | 1901 mm² |
+| zusätzlich Sensordistanz in mm (Endstand) | 3 | 1638 mm² | 1584 mm² |
+
+Den größten Anteil hat die Sensordistanz: Mit 9 Zellen auf jedem Raster tastet der Pilz auf dem
+groben Raster 4,8 mm weit, auf dem feinen 2,2 mm.
 
 ## 4. Quellen (Links)
 

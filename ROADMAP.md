@@ -143,6 +143,20 @@ viel Zucker, Hitzetod, tägliches Gewöhnungstraining über Tage als Szenario.
   - Die volle Rückkehr der Abneigung nach 2 Tagen Pause bei gleichzeitigem Aufbau über Tage.
   - Ein Brechungsgesetz mit gemessenen Risiken.
 
+## Überarbeitung nach dem Review (REVIEW.md, Prio 1)
+
+- **Physikalische Zeit (M1):** Im Modell Plasmodium sind Raten jetzt Raten pro Sekunde,
+  Diffusion ist eine Konstante in mm²/s, die Sensordistanz eine Länge. Die Werte gelten pro
+  Schritt des Eichrasters 389×287 und werden umgerechnet (SCIENCE.md 3.9). Auf dem Eichraster
+  bleibt alles bitgleich. Die Konvergenz über drei Raster ist deutlich besser, aber nicht
+  vollständig.
+- **Entstanden oder eingebaut (M2):** Jeder Versuch in EXPERIMENTS.md ist eingeordnet.
+- **Röhrenvolumen (M5.3):** `shareVolume()` misst √D·L statt ΣD. Die Tabellen sind neu
+  gemessen (SCIENCE.md 3.7, EXPERIMENTS.md „Gedächtnis“).
+- **Offen aus dem Review:** Röhrenzeitskala und Volumenerhaltung (M5), Statistik mit mehr
+  Seeds (M4), Sensitivitätsanalyse (M3), Netzmaße exakt nach Tero (M7), Löser-Konvergenz (M8).
+  Für M1 außerdem: Nachbarschaften der Körperregeln in mm.
+
 ## Werkzeuge zum Weitermachen
 
 Alle Skripte laufen mit `node` ohne Abhängigkeiten, aus dem Repo-Verzeichnis. Parameter lassen
@@ -154,10 +168,13 @@ sich als `name=wert` anhängen und überschreiben die Standardwerte.
 | `tools/dishnet.js` | Petrischale mit großem Impfstück, 3 Seeds: Agenten, Anzahl Körperteile, Aderzellen, erreichte Quellen | `node tools/dishnet.js split=0` |
 | `tools/view.js` | ASCII-Ansicht eines Szenarios im Verlauf (Körper, Adern, Wände, Futter) | `N=9000 E=3000 GW=389 GH=287 node tools/view.js trap` |
 | `tools/life.js` | Körpergröße und Vorrat über die Zeit | `node tools/life.js trap-coated 389 287 8000` |
+| `tools/convergence.js` | dasselbe Szenario auf drei Rastern, Vergleich in mm², mm und s (SCIENCE.md 3.9) | `node tools/convergence.js dish 6 3` |
+| `tools/memory.js` | Röhrenvolumen um einen Futterreiz, mit und ohne Signal (SCIENCE.md 3.7) | `node tools/memory.js stimulus 3` |
 | `tools/training.js` | Gewöhnungstraining über Tage auf der Chinin-Brücke (Tage, Pausentage, `stay` = Stunden pro Tag) | `node tools/training.js 6 2 stay=8 seed=4` |
 
 Ein Fallen-Lauf über 6 Seeds dauert bei 389×287 und 12 000 Schritten etwa 2–3 Minuten.
-`node test/run.js` dauert etwa 3 Minuten (der Fallen-Test allein etwa 1 Minute).
+`node test/run.js` dauert etwa 3 Minuten (der Fallen-Test allein etwa 1 Minute); auf einer
+langsamen Maschine (Cloud-Container mit 4 Kernen) waren es 19 Minuten.
 
 Bildschirmfotos im Browser: Playwright mit Chromium und SwiftShader
 (`--use-gl=angle --use-angle=swiftshader`), Seite `index.html#trap-1`, über `window.app.sim`

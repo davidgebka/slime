@@ -532,7 +532,7 @@ test('signal: a food stimulus softens the tubes around it, which grow at the exp
   }
   const avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
   for (let k = n10; k < n30; k++) { on.s.step(); off.s.step(); }
-  const a = on.s.tubes.shareD(on.x, on.y, 20), b = off.s.tubes.shareD(off.x, off.y, 20);
+  const a = on.s.tubes.shareVolume(on.x, on.y, 20), b = off.s.tubes.shareVolume(off.x, off.y, 20);
   assert(strong.length && weak.length && avg(strong) > 1.5 * avg(weak), `signal on strong tubes ${avg(strong).toFixed(3)} vs weak ${avg(weak).toFixed(3)}`);
   assert(a > 1.15 * b, `tube volume near the stimulus ${(a * 100).toFixed(1)} % vs ${(b * 100).toFixed(1)} % without signal`);
   return `signal 10 min after: strong tubes ${avg(strong).toFixed(2)}, weak ${avg(weak).toFixed(2)}; tube volume near the stimulus after 30 min ${(a * 100).toFixed(1)} % vs ${(b * 100).toFixed(1)} % without signal`;
@@ -633,7 +633,7 @@ test('memory scenario: a stimulus on a grown network thickens the veins around i
   const run = (id) => {
     const s = scenario(id, 1, 389, 287);
     while (s.seconds < 1.75 * 3600) s.step();
-    return s.tubes.shareD(s.memoryStim[0], s.memoryStim[1], 20);
+    return s.tubes.shareVolume(s.memoryStim[0], s.memoryStim[1], 20);
   };
   const on = run('memory'), off = run('memory-control');
   assert(on > 2 * off + 0.01, `tube volume near the stimulus ${(on * 100).toFixed(1)} % vs ${(off * 100).toFixed(1)} % without`);

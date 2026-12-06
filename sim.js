@@ -125,6 +125,16 @@
     starve: 0.03,      // extra resorption while the reserve is used up
     dishMM: 140,       // physical width of the grid in mm
     secPerStep: 2.7,   // simulated seconds per step at 0.24 mm/cell: front ≈ 1.5 cm/h (SCIENCE.md)
+    // Physical time and space (plasmodium; REVIEW.md M1). The step is chosen so that the front
+    // moves a fixed number of cells per step: secPerStep grows with the cell size. What happens
+    // at the margin of the body (moving, extending) therefore stays per step. Every other rate
+    // (resorption anywhere in the body, decay, deposit, intake, upkeep, tube adaptation) is a
+    // rate per second, and diffusion a constant in mm²/s. Their
+    // values above are given per step of the grid on which the model was calibrated (389 cells
+    // across the dish, ≈ 0.36 mm/cell, 4.05 s/step) and are converted for any other grid. The
+    // sensor offset `so` is a length (in cells of that grid); the small neighbourhoods of the
+    // body rules (cohesion, crowding, contact with food) stay in cells.
+    refMM: 140 / 389,  // cell size (mm) of the calibration grid
   };
 
   class Sim {
@@ -185,6 +195,16 @@
     get mmPerCell() { return this.p.dishMM / this.W; }
     get secPerStep() { return this.p.secPerStep * this.mmPerCell / 0.24; }
     get seconds() { return this.t * this.secPerStep; }
+    // simulated time per step relative to the calibration grid (1 there and in the abstract
+    // models, which count steps, not seconds)
+    get rate() { return this.model === 'plasmodium' ? this.mmPerCell / this.p.refMM : 1; }
+    // a length of one calibration cell in cells of this grid (lengths such as the sensor
+    // offset are physical); also the diffusion per step in cell units relative to the
+    // calibration grid: D·Δt/Δx² ∝ 1/Δx because Δt ∝ Δx
+    get cellScale() { return this.model === 'plasmodium' ? this.p.refMM / this.mmPerCell : 1; }
+    get diffRate() { return this.cellScale; }
+    // a share lost or gained per calibration step, as a share per step of this grid
+    perStep(k) { const r = this.rate; return r === 1 ? k : 1 - Math.pow(1 - k, r); }
 
     ensureCap(c) {
       if (c <= this.cap) return;
@@ -332,7 +352,8 @@
     emit() {
       if (this.sourcesDirty) this.rebuildSources();
       const p = this.p, type = this.type, chem = this.chem, occ = this.occ, food = this.food, src = this.sources;
-      const fe = p.foodEmit, cf = p.coverFactor, re = p.repelEmit, pe = p.poisonEmit;
+      const r = this.rate;   // emission per second: more per step on coarser grids
+      const fe = p.foodEmit * r, cf = p.coverFactor, re = p.repelEmit * r, pe = p.poisonEmit * r;
       const bio = this.model === 'plasmodium';
       for (let k = 0; k < src.length; k++) {
         const i = src[k], t = type[i];
@@ -380,9 +401,26 @@
       }
     }
 
+    // diffusion with physical constants: on a finer grid a step has to spread further (in
+    // cells), so the blur runs in several passes; the decay is a rate per second.
+    // mix: diffusion per calibration step (box-blur share, at most 1), decay: share lost per
+    // calibration step. Runs diffuse() unchanged on the calibration grid and in the abstract models.
+    diffuseN(f, mix, decay, out, add, cw, add2, tw, mask) {
+      const g = mix * this.diffRate, n = Math.max(1, Math.ceil(g - 1e-9));
+      const keep = Math.pow(1 - decay, this.rate / n), m = g / n;
+      for (let k = 1; k < n; k++) this.diffuse(f, m, keep, null, null, 0, null, 0, mask);
+      this.diffuse(f, m, keep, out, add, cw, add2, tw, mask);
+    }
+    // the scent field: emit, then spread and decay (every other step)
+    chemStep() {
+      this.emit();
+      this.diffuseN(this.chem, 1, this.p.chemDecay, null, null, 0, null, 0, this.chemOpen);
+    }
+
     moveAgents() {
       const p = this.p, W = this.W, H = this.H;
-      const SA = p.sa * Math.PI / 180, RA = p.ra * Math.PI / 180, SS = p.ss, SO = p.so, dep = p.dep;
+      // the sensor offset is a length in mm (given in calibration cells), the step stays one cell
+      const SA = p.sa * Math.PI / 180, RA = p.ra * Math.PI / 180, SS = p.ss, SO = p.so * this.cellScale, dep = p.dep * this.rate;
       const cS = Math.cos(SA) * SO, sS = Math.sin(SA) * SO, cR = Math.cos(RA), sR = Math.sin(RA);
       const ax = this.ax, ay = this.ay, adx = this.dx, ady = this.dy, moved = this.moved;
       const occ = this.occ, type = this.type, trail = this.trail, food = this.food, sc = this.scent;
@@ -449,7 +487,7 @@
         if (t === T_POISON) { this.removeAgent(i); continue; }
         if (t === T_FOOD) {
           // plasmodium: eats more of what its diet lacks (Dussutour et al. 2010)
-          const bite = bio ? p.eat * this.appetite(this.foodP[ni]) : p.eat;
+          const bite = bio ? p.eat * this.rate * this.appetite(this.foodP[ni]) : p.eat;   // intake per second
           if (bio) this.eat(Math.min(food[ni], bite), this.foodP[ni]);
           const v = food[ni] - bite;
           if (v <= 0) { food[ni] = 0; type[ni] = T_EMPTY; this.sourcesDirty = true; this.mapVersion++; }
@@ -483,7 +521,7 @@
       const tube = this.tube, feed = this.coupled ? p.tubeFeed : 0;
       const mucus = this.mucus, bio = this.model === 'plasmodium', mg = bio ? p.mucusGrowth : 0;
       const act = bio ? this.activity : 1;
-      if (bio) { this.reserve -= p.metab * this.n * 4 * act; this.forgetDiet(); this.life(); }   // growShrink runs every 4th step
+      if (bio) { this.reserve -= p.metab * this.n * 4 * act * this.rate; this.forgetDiet(); this.life(); }   // growShrink runs every 4th step
       if (bio && this.stage !== 'plasmodium') return;   // dormant or fruiting: no growth
       if (bio && (this.bitterAny || this.innerAny)) this.absorb();
       // 0 while there is a reserve, rising to 1 as it is used up
@@ -514,7 +552,7 @@
         // the loose end of a strand on old slime is reeled in quickly (its protoplasm
         // streams back into the body); a growing tip on fresh agar hardly has slime
         if (bio && pd > 0 && this.count(x, y, 1) <= 2) pd *= p.tipRetract;
-        if (bio) pd *= act;
+        if (bio) pd = this.perStep(pd * act);   // resorption anywhere in the body: a rate per second
         if (pd > 0 && random() < pd && !(bio && this.holds(x, y) && this.cuts(x, y, -1) && !this.mayTear(x, y))) {
           this.die(i, bio); continue;
         }
@@ -569,7 +607,7 @@
     // gradient; at the front it points away from explored ground.
     slimeTrail() {
       const p = this.p, W = this.W, mucus = this.mucus, sc = this.scent, ax = this.ax, ay = this.ay;
-      const dep = p.mucusDep;
+      const dep = this.perStep(p.mucusDep);
       for (let i = 0; i < this.n; i++) {
         const c = (ay[i] | 0) * W + (ax[i] | 0);
         mucus[c] += dep * (1 - mucus[c]);
@@ -945,14 +983,13 @@
       // The chemical field changes slowly: update it every other step. Emitting and
       // decaying at the same half rate keeps its spatial range and strength unchanged.
       if ((this.t & 1) === 0) {
-        this.emit();
-        this.diffuse(this.chem, 1, 1 - p.chemDecay, null, null, 0, null, 0, this.chemOpen);
+        this.chemStep();
       }
       if (tubesOnly) {
         this.tubes.update();
       } else {
         const tw = this.coupled ? p.tubeW : 0;
-        this.diffuse(this.trail, p.trailDiff, 1 - p.trailDecay, this.scent, this.chem, p.chemW, this.tube, tw);
+        this.diffuseN(this.trail, p.trailDiff, p.trailDecay, this.scent, this.chem, p.chemW, this.tube, tw);
         const bio = this.model === 'plasmodium', live = !bio || this.stage === 'plasmodium';
         if (bio) {
           this.pulsePhase += 2 * Math.PI * this.secPerStep * this.activity / p.pulsePeriod;

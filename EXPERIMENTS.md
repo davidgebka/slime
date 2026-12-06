@@ -18,10 +18,36 @@ SCIENCE.md 3.8:
 - die Netzmaße nach Tero et al. 2010, jeweils gegen den minimalen Spannbaum (MST) der
   Futterquellen: Netzlänge, Kosten, Umweg und Ausfallsicherheit.
 
+## Was ein Versuch zeigt: entstanden oder eingebaut
+
+Ein nachgebildeter Versuch kann zweierlei zeigen (REVIEW.md, M2):
+
+- **Entstanden.** Das Ergebnis folgt aus allgemeineren Regeln, die nicht für diesen Versuch
+  gemacht wurden. Der Versuch prüft, ob das Modell den Befund *erklärt* (Validierung).
+- **Eingebaut.** Eine Regel wurde nach dem Befund formuliert, und der Versuch misst genau die
+  Größe, die sie erzeugt. Er prüft, ob der Code tut, was die Regel sagt (Verifikation). Er
+  belegt nicht, dass der Mechanismus im Organismus so arbeitet.
+- **Teilweise.** Ein Baustein ist eingebaut, das Ergebnis im Versuch hängt aber auch von
+  anderen Regeln ab und ist nicht vorgegeben.
+
+| Versuch | Art | Eingebaut ist | Entsteht |
+|---|---|---|---|
+| Petrischale | teilweise | Zusammenhalt des Körpers (Yokoi-Regel), stärkeres Pumpen auf Futter | das Adernetz zwischen den Quellen und seine Form |
+| Labyrinth | entstanden | – | kürzester Weg aus der Tero-Dynamik (bekannte Eigenschaft des Modells, keine neue Erkenntnis) |
+| Tokio | entstanden | – | das Netz zwischen den Städten (Tero-Dynamik) |
+| Voronoi | entstanden | – | Linien gleichen Abstands (Eigenschaft des Jones-Modells) |
+| U-Falle | teilweise | Meiden der eigenen Schleimspur | das Entkommen auf sauberem und das Steckenbleiben auf beschichtetem Agar |
+| Diät | eingebaut | Zielverhältnis 2:1 und Appetit für den fehlenden Nährstoff | nur die Restabweichung vom Ziel (P-Regler) |
+| Brücke, Training | eingebaut | stoffspezifische Gewöhnung, Speicher je Stoff, Vergessen | die Streuung zwischen Seeds; das Ansammeln über Tage aus Aufnahme und Halbwertszeit |
+| Kälterhythmus | eingebaut | Oszillatorbank, Lernregel und Verlangsamung bei Erwartung | – |
+| Licht, Lichtgrenze | entstanden | schnellerer Röhrenabbau im Licht (wie im Modell von Nakagaki 2007) | Ausweichen und Knick an der Grenze |
+| Gedächtnis | eingebaut (Prägung) | Weiten der Röhren mit viel Signal | die *dauerhafte* Prägung wäre entstanden, ist aber nicht erreicht |
+
 ---
 
 ## Petrischale
 
+- **Art.** Teilweise entstanden (siehe Tabelle oben).
 - **Vorbild.** Der Grundversuch vieler Arbeiten, z. B. Tero et al. 2010 (*Science* 327:439):
   - das Plasmodium wird in der Mitte geimpft, die Futterstellen liegen ringsum;
   - es breitet sich als Fächer aus, findet die Quellen und baut sein Netz zu einigen
@@ -42,6 +68,7 @@ SCIENCE.md 3.8:
 
 ## Labyrinth
 
+- **Art.** Entstanden aus der Tero-Dynamik.
 - **Vorbild.** Nakagaki, Yamada & Tóth 2000 (*Nature* 407:470):
   - ein Labyrinth aus Agar wird ganz mit Plasmodium gefüllt, an zwei Ausgängen liegt Futter;
   - das Plasmodium zieht sich aus den Sackgassen zurück, bis nach einigen Stunden eine Röhre
@@ -58,6 +85,7 @@ SCIENCE.md 3.8:
 
 ## Tokio
 
+- **Art.** Entstanden aus der Tero-Dynamik.
 - **Vorbild.** Tero et al. 2010 (*Science* 327:439):
   - Haferflocken an den Orten von 36 Städten um Tokio;
   - Licht über Bergen und Küste schränkt das Gebiet ein;
@@ -79,6 +107,7 @@ SCIENCE.md 3.8:
 
 ## Voronoi
 
+- **Art.** Entstanden aus dem Jones-Modell.
 - **Vorbild.** Jones & Adamatzky 2015 (arXiv:1503.06973):
   - abstoßende Reize auf der Fläche;
   - das Agentenmodell bleibt auf den Linien gleichen Abstands, also auf einem
@@ -92,6 +121,7 @@ SCIENCE.md 3.8:
 
 ## U-Falle und U-Falle +
 
+- **Art.** Teilweise: Das Meiden der Spur ist eingebaut, das Entkommen nicht.
 - **Vorbild.** Reid et al. 2012 (*PNAS* 109:17490):
   - Plasmodium in einer U-förmigen Barriere, Glukose hinter dem Boden des U;
   - auf sauberem Agar entkamen 23 von 24, auf schleimbeschichtetem 8 von 24 in 120 h.
@@ -110,6 +140,8 @@ SCIENCE.md 3.8:
 
 ## Diät und Diät −
 
+- **Art.** Eingebaut: Das Zielverhältnis ist ein Parameter (`dietTarget`), der Appetit zieht
+  dorthin. Der Versuch prüft die Regel, er erklärt die Regelung im Organismus nicht.
 - **Vorbild.** Dussutour et al. 2010 (*PNAS* 107:4607):
   - das Plasmodium wählt zwischen Futtern mit verschiedenem Eiweißanteil;
   - es mischt sich eine Kost von etwa 2 : 1 (Eiweiß : Kohlenhydrat), bei der es am besten
@@ -126,6 +158,8 @@ SCIENCE.md 3.8:
 
 ## Brücke und Brücke +
 
+- **Art.** Eingebaut: Gewöhnung und Stoffspezifität sind Regeln. Entstanden ist nur, wie
+  sich der Gehalt über die Tage ansammelt.
 - **Vorbild.** Boisseau, Vogel & Dussutour 2016 (*Proc. R. Soc. B* 283:20160446):
   - Plasmodien kriechen täglich über eine Agarbrücke mit Chinin oder Koffein zum Futter;
   - anfangs zögern sie, nach einigen Tagen kaum noch;
@@ -176,6 +210,9 @@ SCIENCE.md 3.8:
 
 ## Kälterhythmus
 
+- **Art.** Eingebaut: Die Verlangsamung zum erwarteten Zeitpunkt ist die Regel selbst.
+  Eine echte Prüfung wäre eine Vorhersage, etwa für einen Abstand, den das Original nicht
+  getestet hat.
 - **Vorbild.** Saigusa et al. 2008 (*Phys. Rev. Lett.* 100:018101):
   - Plasmodien wandern in einer schmalen Agarbahn;
   - drei kühle, trockene Phasen im Abstand von 60 min bremsen sie;
@@ -194,6 +231,7 @@ SCIENCE.md 3.8:
 
 ## Licht und Licht − (neu in Phase 6)
 
+- **Art.** Entstanden: Eingebaut ist nur der schnellere Röhrenabbau im Licht.
 - **Vorbild.** Nakagaki et al. 2007 (*Phys. Rev. Lett.* 99:068104):
   - ein Plasmodium verbindet auf einem Agarfeld zwei Futterquellen;
   - ein Teil des Feldes wird beleuchtet; Licht schadet dem Plasmodium;
@@ -226,6 +264,7 @@ SCIENCE.md 3.8:
 
 ## Lichtgrenze
 
+- **Art.** Entstanden: Eingebaut ist nur der schnellere Röhrenabbau im Licht.
 - **Vorbild.** Der Hauptversuch von Nakagaki et al. 2007 (*Phys. Rev. Lett.* 99:068104):
   - ein Teil des Feldes ist beleuchtet, eine Futterquelle liegt im Dunkeln, die andere im
     Licht;
@@ -252,6 +291,8 @@ SCIENCE.md 3.8:
 
 ## Gedächtnis und Gedächtnis −
 
+- **Art.** Die Prägung während des Reizes ist eingebaut (`sigGrow`); ein Gedächtnis danach
+  wäre entstanden, ist aber nicht erreicht.
 - **Vorbild.** Kramar & Alim 2021 (*PNAS* 118:e2007815118):
   - ein Futterreiz auf einem Adernetz setzt einen Signalstoff frei;
   - der Stoff wandert mit dem Plasmastrom und weitet die Adern in seiner Nähe, die übrigen
@@ -266,13 +307,14 @@ SCIENCE.md 3.8:
   - Nach 1 h landet ein Futterreiz auf der kräftigsten Ader nahe der Mitte zwischen zwei
     Ringquellen. Nach 2 h wird er entfernt.
   - „−“: dasselbe Netz ohne Reiz. Gemessen wird an derselben Stelle.
-- **Ergebnis** (389×287, Seeds 1 und 2): Anteil des Röhrenvolumens im Umkreis von 20 Zellen
-  um den Reiz, mit / ohne Reiz.
+- **Ergebnis** (389×287, Seeds 1 und 2, `node tools/memory.js scenario 2`): Anteil des
+  Röhrenvolumens (√D·L der sichtbaren Röhren, SCIENCE.md 3.7) im Umkreis von 20 Zellen um den
+  Reiz, mit / ohne Reiz. In Klammern das alte Maß (Summe von D, gewichtet dicke Röhren mit r⁴).
 
   | Seed | 1 h (vorher) | 1,5 h | 2 h | 2,5 h | 3 h | 4 h | 6 h |
   |---|---|---|---|---|---|---|---|
-  | 1 | 0,5 % | 3,9 / 1,4 % | 3,7 / 0,1 % | 0,1 / 0 % | 0,5 / 0 % | 0,2 / 0 % | 0,1 / 1,0 % |
-  | 2 | 0,5 % | 2,9 / 0,4 % | 2,5 / 0 % | 0,1 / 0 % | 0,8 / 0 % | 0 / 0 % | 0 / 0 % |
+  | 1 | 0,9 % (0,5) | 3,7 / 2,1 % (3,9 / 1,4) | 3,7 / 0,0 % (3,7 / 0,1) | 0 / 0 % (0,1 / 0) | 0,7 / 0 % (0,5 / 0) | 0,2 / 0 % (0,2 / 0) | 0,2 / 1,3 % (0,1 / 1,0) |
+  | 2 | 0,8 % (0,5) | 3,6 / 0,6 % (2,9 / 0,4) | 2,8 / 0 % (2,5 / 0) | 0 / 0 % (0,1 / 0) | 1,3 / 0 % (0,8 / 0) | 0 / 0 % (0 / 0) | 0 / 0 % (0 / 0) |
 
   - Solange der Reiz liegt, wachsen die Adern um ihn deutlich, das ist als Test abgesichert.
   - 30 min nach dem Entfernen ist die Spur weg.

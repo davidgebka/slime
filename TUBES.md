@@ -134,7 +134,7 @@ Agenten zurück.
 | Selektion μ | Konkurrenz zwischen Röhren | 1,3 |
 | Abbau γ | Verkümmern ungenutzter Röhren | 1,0 |
 | Fluss I₀ | Stärke des Protoplasmastroms (gitternormiert) | 1,0 |
-| Röhren-Tempo | Zeitschritt dt der Anpassung | 0,1 |
+| Röhren-Tempo | Zeitschritt dt der Anpassung (Plasmodium: pro Schritt des Eichrasters, also eine Rate pro Sekunde, SCIENCE.md 3.9) | 0,1 |
 | Kopplung | Gewicht der Röhren im Agentensinn | 20 |
 | Versorgung | Wie stark Röhren Agenten ernähren (kombiniert) | 1,0 |
 | D_basis | Leitfähigkeit der Plasmaschicht (kombiniert) | 0,1 |

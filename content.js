@@ -380,7 +380,7 @@
         env: 'Umwelt und Lebenszyklus',
       },
       footnotes: {
-        calib: 'Zeit und Maßstab sind nur im Modell Plasmodium physikalisch geeicht: Schalenbreite {dish}, bei diesem Raster entspricht ein Schritt etwa {sec}. Die übrigen Modelle zählen Simulationsschritte.',
+        calib: 'Zeit und Maßstab sind nur im Modell Plasmodium physikalisch geeicht: Schalenbreite {dish}, bei diesem Raster entspricht ein Schritt etwa {sec}. Bewegung, Wachstum und Rückbau laufen pro Schritt; Zerfall, Ablage, Aufnahme, Grundumsatz, Röhrenanpassung und Diffusion sind Raten pro Sekunde bzw. Konstanten in mm²/s. Ihre Werte in den Tabellen gelten pro Schritt des Eichrasters (389 Zellen Schalenbreite, etwa 0,36 mm und 4,05 s je Schritt) und werden für andere Raster umgerechnet. Die übrigen Modelle zählen Simulationsschritte.',
         env: 'Die Temperatur wirkt mit einem Faktor *Q*₁₀ je 10 °C auf alle Raten; der Wert 2,5 ist aus der Pulsperiode geschätzt (über 10 min bei 1 °C, 1–2 min bei 22 °C). Hitzestress über 30 °C, die Wirkung trockener Luft und die Dauer bis zum Sklerotium sind Annahmen.',
         pheno: 'Die Modelle sind phänomenologisch. Kontinuumsmechanik (Gel-Sol-Übergang, Calcium, Aktomyosin) wird nicht simuliert.',
       },

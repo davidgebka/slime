@@ -405,7 +405,8 @@
       // with K sources each drain only gets 1/(K−1) of the inflow: grow the inflow
       // with √(K−1), or the tubes to outlying sources starve (measured on the Tokyo map)
       // plasmodium: the tubes adapt at the organism's current rate (temperature, humidity)
-      const dt = s.model === 'plasmodium' ? p.tdt * s.activity : p.tdt, gamma = p.gamma, mu = p.mu;
+      // and per second of simulated time (s.rate: per calibration step, REVIEW.md M1)
+      const dt = s.model === 'plasmodium' ? p.tdt * s.activity * s.rate : p.tdt, gamma = p.gamma, mu = p.mu;
       const gain = p.flow * this.flowScale * Math.sqrt(Math.max(1, act.length - 1));
       this.computeLight();
       const light = this.light, ld = p.lightDecay;
@@ -527,17 +528,20 @@
       this.sigAny = any;
       this.sigMean = sn ? ss / sn : 0;   // over the body's nodes
     }
-    // share of the network's tube volume (sum of conductivities) within r cells of (x, y)
-    shareD(x, y, r) {
-      const O = this.O, e = O + this.G, r2 = r * r;
+    // share of the network's tube volume within r cells of (x, y). Poiseuille: D ∝ r⁴, so the
+    // volume of a tube is ∝ r²·L ∝ √D·L (REVIEW.md M5.3; summing D would weight thick tubes
+    // with r⁴). Only visible tubes count (D·γ ≥ 0.03, as drawn), not the starved residue.
+    shareVolume(x, y, r) {
+      const O = this.O, e = O + this.G, r2 = r * r, min = 0.03 / this.sim.p.gamma;
       let s = 0, all = 0;
       for (const d of DIRS) {
-        const D = this.D[d], open = this.open[d], off = this.off[d];
+        const D = this.D[d], open = this.open[d], off = this.off[d], L = this.len[d];
         for (let j = O; j < e; j++) {
-          if (!open[j] || D[j] <= 0) continue;
-          all += D[j];
+          if (!open[j] || D[j] < min) continue;
+          const v = Math.sqrt(D[j]) * L;
+          all += v;
           const mx = (this.cx[j] + this.cx[j + off]) / 2 - x, my = (this.cy[j] + this.cy[j + off]) / 2 - y;
-          if (mx * mx + my * my <= r2) s += D[j];
+          if (mx * mx + my * my <= r2) s += v;
         }
       }
       return all > 0 ? s / all : 0;

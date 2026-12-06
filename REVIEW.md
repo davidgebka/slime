@@ -472,6 +472,17 @@ vergleichen. Unterscheiden sich die Ergebnisse, gehört das als Einschränkung i
 
 ---
 
+## 7a. Stand der Umsetzung (Prio 1)
+
+| Maßnahme | Stand | Ergebnis |
+|---|---|---|
+| M1 Raten in physikalischen Einheiten, Konvergenztest | **umgesetzt, Konvergenz teilweise** | Im Modell Plasmodium sind Zerfall, Abgabe, Ablage, Fressen, Grundumsatz, Rückbau und Röhrenanpassung Raten pro Sekunde. Diffusion ist eine Konstante in mm²/s, die Sensordistanz eine Länge. Die Werte gelten auf dem Eichraster 389×287 (dort bitgleich, alle 33 Tests grün) und werden für andere Raster umgerechnet. Duftreichweite (1,86 mm) und Röhrenzeit (81 s) sind jetzt rasterunabhängig. Die erkundete Fläche stimmt nach 3 h auf ±2 %, nach 6 h auf ±12 % (vorher Faktor > 2). Die erste Stunde und die Zahl erreichter Quellen hängen weiter vom Raster ab. Grund sind vermutlich die Nachbarschaften, die noch in Zellen zählen. Siehe SCIENCE.md 3.9, `tools/convergence.js` |
+| M2 Einordnung entstanden oder eingebaut | **umgesetzt** | Tabelle und je Versuch eine Zeile „Art“ in EXPERIMENTS.md |
+| M5.3 Röhrenvolumen √D·L | **umgesetzt** | `shareVolume()` statt `shareD()`; Tabellen in SCIENCE.md 3.7 und EXPERIMENTS.md neu gemessen, altes Maß in Klammern (`tools/memory.js`). Am Befund ändert sich nichts: Prägung während des Reizes ja, Gedächtnis danach nein |
+
+Hinweis zu M5.1: Die Röhrenzeit ist jetzt auf jedem Raster 81 s statt 54–121 s. Sie bleibt damit
+viel kürzer als der Netzumbau im Labor. Dieser Punkt ist weiter offen.
+
 ## 8. Fazit
 
 Das Projekt reiht bekannte Modelle richtig aneinander und dokumentiert seine Grenzen ehrlich.
