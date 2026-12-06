@@ -28,12 +28,15 @@ Biologie und Quellen: [SCIENCE.md](SCIENCE.md) · Versuche: [EXPERIMENTS.md](EXP
 | **Kälterhythmus** | Plasmodium | Saigusa et al. 2008: drei Kälteschübe im Abstand von 60 min in einer schmalen Bahn; danach bremst der Pilz von selbst, wenn der nächste fällig wäre |
 | **Licht** | Röhren | Nakagaki et al. 2007: Licht über dem geraden Weg zwischen zwei Futterquellen; das Netz nimmt den längeren, dunklen Weg |
 | **Licht −** | Röhren | Kontrolle ohne Licht: die gerade Verbindung |
+| **Lichtgrenze** | Röhren | Nakagaki et al. 2007: die untere Hälfte ist beleuchtet; die Röhre knickt an der Grenze und läuft im Licht kürzer, je heller, desto mehr (Regler „Lichtwirkung“) |
+| **Gedächtnis** | Plasmodium | Kramar & Alim 2021: ein fertiges Adernetz; nach 1 h ein Futterreiz auf einer Ader, nach 2 h entfernt |
+| **Gedächtnis −** | Plasmodium | Kontrolle: dasselbe Netz ohne Reiz |
 | **Leer** | – | leere Schale |
 
 Protokoll, Ergebnis und Abweichungen jedes Versuchs: [EXPERIMENTS.md](EXPERIMENTS.md).
 Das Panel **Messwerte** zeigt laufend Fläche, erkundete Fläche, Biomasse, Front-Geschwindigkeit
 und die Netzmaße nach Tero et al. 2010 (Kosten und Umweg gegen den minimalen Spannbaum,
-Ausfallsicherheit).
+Ausfallsicherheit). Die CSV unter Abb. 3 enthält alle Messwerte zu jedem Abtastpunkt.
 
 Jedes Szenario wird aus einem **Seed** gebaut, und auch der Lauf ist damit reproduzierbar. Der Seed
 steht in der Adresse (z. B. `index.html#maze-1234`), so dass sich ein Lauf weitergeben lässt.

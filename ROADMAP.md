@@ -132,12 +132,16 @@ viel Zucker, Hitzetod, tägliches Gewöhnungstraining über Tage als Szenario.
   dem die Prägung nach dem Reiz dauerhaft bleibt (heute nach etwa 1 h verschwunden); ein Szenario, das mit einem fertigen Netz
   startet (heute: Futter in der Petrischale auf eine Ader setzen).
 - **5 – Laborpanel**: umgesetzt (SCIENCE.md 3.8). Messwerte im Panel; Netzlänge und
-  Ausfallsicherheit auch als Verlauf in Abb. 3. Offen: Messwerte als CSV mit der Zeitreihe.
-- **6 – Versuchs-Szenarien**: umgesetzt. Diät, Kälterhythmus und Brücke gab es schon, neu ist
-  Licht nach Nakagaki 2007. Jeder Versuch ist in [EXPERIMENTS.md](EXPERIMENTS.md) mit
-  Vorbild, Aufbau, Ergebnis und Abweichungen beschrieben. Offen: das Brechungsgesetz an einer
-  Licht-Grenze nachmessen; ein Gedächtnis-Szenario, das mit einem fertigen Netz startet;
-  Gewöhnungstraining über Tage.
+  Ausfallsicherheit als Verlauf in Abb. 3; alle Messwerte in der CSV.
+- **6 – Versuchs-Szenarien**: umgesetzt. Diät, Kälterhythmus und Brücke gab es schon. Neu sind
+  Licht und Lichtgrenze nach Nakagaki 2007 und Gedächtnis nach Kramar & Alim 2021, dazu das
+  Gewöhnungstraining über Tage als Skript. Jeder Versuch steht in
+  [EXPERIMENTS.md](EXPERIMENTS.md) mit Vorbild, Aufbau, Ergebnis und Abweichungen.
+- **Noch offen:**
+  - Ein Gedächtnis, das nach dem Reiz bleibt. Dafür müssten ausgedünnte Adern endgültig
+    verschwinden.
+  - Die volle Rückkehr der Abneigung nach 2 Tagen Pause bei gleichzeitigem Aufbau über Tage.
+  - Ein Brechungsgesetz mit gemessenen Risiken.
 
 ## Werkzeuge zum Weitermachen
 
@@ -150,6 +154,7 @@ sich als `name=wert` anhängen und überschreiben die Standardwerte.
 | `tools/dishnet.js` | Petrischale mit großem Impfstück, 3 Seeds: Agenten, Anzahl Körperteile, Aderzellen, erreichte Quellen | `node tools/dishnet.js split=0` |
 | `tools/view.js` | ASCII-Ansicht eines Szenarios im Verlauf (Körper, Adern, Wände, Futter) | `N=9000 E=3000 GW=389 GH=287 node tools/view.js trap` |
 | `tools/life.js` | Körpergröße und Vorrat über die Zeit | `node tools/life.js trap-coated 389 287 8000` |
+| `tools/training.js` | Gewöhnungstraining über Tage auf der Chinin-Brücke (Tage, Pausentage, `stay` = Stunden pro Tag) | `node tools/training.js 6 2 stay=8 seed=4` |
 
 Ein Fallen-Lauf über 6 Seeds dauert bei 389×287 und 12 000 Schritten etwa 2–3 Minuten.
 `node test/run.js` dauert etwa 3 Minuten (der Fallen-Test allein etwa 1 Minute).
