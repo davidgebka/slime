@@ -98,7 +98,8 @@
 
     // the colour key follows what is in the dish and how the view draws it
     const shader = ctx.shader || ctx.view, schema = shader === 'schema';
-    const leg = schema ? A.legendSchema : A.legend, p = ctx.present, items = [leg.slime];
+    const leg = schema ? A.legendSchema : shader === 'photo' ? Object.assign({}, A.legend, A.legendPhoto) : A.legend;
+    const p = ctx.present, items = [leg.slime];
     if (schema && ctx.model !== 'agents') items.push(leg.tubes);
     if (ctx.model === 'plasmodium') items.push(leg.mucus);
     for (const k of ['food', 'wall', 'repel', 'poison']) if (p[k]) items.push(leg[k]);
@@ -106,6 +107,7 @@
     const calibrated = ctx.model === 'plasmodium';
     set('#fig-caption', `<b class="fig-label">${esc(L.fig)} 1 | ${notes.text(sa.caption)}.</b> ` +
       `${esc(cap(items.join('; ')))}. ${esc(cap(A.views[shader]))}. ` +
+      (shader === 'photo' ? `${esc(A.ground[ctx.agar ? 'agar' : 'velvet'])}. ` : '') +
       `${esc(calibrated ? A.scale.calibrated.replace('{len}', ctx.scaleLabel || '1\u2009cm') : A.scale.none)}`);
 
     set('#model-text', notes.text(A.models[ctx.model] || ''));

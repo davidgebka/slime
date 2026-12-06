@@ -97,6 +97,7 @@
     <h2>${esc(S.view)}</h2>
     <div class="seg" id="mode">${segButtons(C.views, 'mode')}</div>
     <label class="check"><input type="checkbox" id="field" checked> <span>${esc(T.field)}</span> ${kbd('F')}</label>
+    <label class="check" id="agar-row" hidden><input type="checkbox" id="agar"> <span>${esc(T.agar)}</span> ${kbd('G')}</label>
   </section>
 
   <section id="sim-section">

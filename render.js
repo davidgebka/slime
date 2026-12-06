@@ -1,6 +1,7 @@
 // WebGL2 renderer. The CPU simulation only uploads its fields; everything else
 // (blur, colouring, lighting) runs on the GPU at display resolution.
-// Modes: 'pixel' (raw cells), 'body' (metaball body), 'gloss' (wet, lit surface).
+// Modes: 'pixel' (raw cells), 'body' (metaball body), 'gloss' (wet, lit surface),
+// 'schema' (line drawing), 'photo' (gloss plus procedural vein lace, colour by thickness, oat flakes).
 (function (global) {
   'use strict';
 
@@ -47,6 +48,19 @@ void main() {
   o = s;
 }`;
 
+  // Display state of the photo view, never read by the simulation: a slowly following average of
+  // the body density. Where the body is now but the average is still low is the young front.
+  const FS_AGE = `#version 300 es
+precision highp float;
+uniform sampler2D uBlur, uPrev;
+uniform float uK;
+out vec4 o;
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  float d = texelFetch(uBlur, c, 0).r;
+  o = vec4(mix(texelFetch(uPrev, c, 0).r, d, uK), 0.0, 0.0, 1.0);
+}`;
+
   const FS_COMPOSITE = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -60,6 +74,11 @@ uniform vec3 cSlime, cFood, cPoison, cRepel, cWall, cWallEdge;
 uniform vec3 cGround, cPaper, cInk;
 uniform int uDark;
 uniform float uDpr;
+// photo view: age of the body (FS_AGE), canvas pixels per cell, agar instead of black velvet
+uniform sampler2D uAge;
+uniform float uPx;
+uniform int uAgar;
+vec3 gGround;   // ground colour: the theme's, or the photo view's velvet / agar
 
 const int T_WALL = 1, T_FOOD = 2, T_POISON = 3, T_REPEL = 4;
 
@@ -84,7 +103,7 @@ float bilin(sampler2D t, vec2 uv) {
 // plasmodium leaves behind (Reid et al. 2012)
 vec3 halo(vec2 uv) {
   float m = texture(uMucus, uv).r;
-  vec3 g = cGround + cSlime * vec3(0.42, 0.40, 0.22) * m * 0.32;
+  vec3 g = gGround + cSlime * vec3(0.42, 0.40, 0.22) * m * 0.32;
   if (uField < 0.5) return g;
   float v = bilin(uChem, uv) * uFieldRef;
   return g + (v > 0.0 ? cFood * min(1.0, v) * 0.10 : cRepel * min(1.0, -v) * 0.12);
@@ -179,7 +198,7 @@ vec3 envRefl(vec3 n) {
   return vec3(1.0, 1.0, 0.96) * (box * 1.25 + fill + 0.05);
 }
 
-vec3 glossMode(vec2 uv) {
+vec3 glossMode(vec2 uv, bool withSlime) {
   vec2 e = vec2(0.75) / uSim;
   vec4 B  = bicubic(uBlur, uv);
   vec4 Bx1 = bicubic(uBlur, uv + vec2(e.x, 0.0)), Bx0 = bicubic(uBlur, uv - vec2(e.x, 0.0));
@@ -190,7 +209,7 @@ vec3 glossMode(vec2 uv) {
 
   // ---- ground: black, scent halo, faint luminous spill from slime and lamps
   vec3 col = halo(uv);
-  col += cSlime * smoothstep(0.0, 0.3, wide) * 0.06;
+  if (withSlime) col += cSlime * smoothstep(0.0, 0.3, wide) * 0.06;
   col += cRepel * (smoothstep(0.0, 0.5, wideRepel) * 0.35 + smoothstep(0.15, 0.7, B.a) * 0.55);
   col += cRepel * smoothstep(0.55, 0.95, B.a) * 0.6;   // bright lamp core
 
@@ -238,7 +257,7 @@ vec3 glossMode(vec2 uv) {
 
   // ---- slime: viscous, translucent, wet
   float aa = fwidth(B.r) + 1e-4;
-  float cov = smoothstep(TH - aa, TH + aa, B.r);
+  float cov = withSlime ? smoothstep(TH - aa, TH + aa, B.r) : 0.0;
   cov *= 1.0 - smoothstep(0.3, 0.5, B.b);   // never smear the body across walls
   if (cov > 0.0) {
     float h = slimeH(B.r, uv);
@@ -275,6 +294,144 @@ vec3 glossMode(vec2 uv) {
     col = mix(col, body, cov);
   }
   return col;
+}
+
+// ---------------------------------------------------------------- photo
+// The simulation resolves the body only down to one cell (about 0.24 mm). A real plasmodium shows
+// veins at every scale below that, a fan-shaped front that opens into a lace further back, and a
+// colour that follows its thickness. This view adds that fine structure procedurally, guided by
+// the simulated fields: it is drawn, not simulated. The pattern is anchored to the dish, so it
+// grows with the body instead of shimmering.
+vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+
+// cellular lace: distance to the nearest cell border (F2 - F1) in a metric stretched by k along
+// the flow direction f, so the borders, the veins, run mostly along the flow
+float lace(vec2 p, vec2 f, float k) {
+  vec2 n = vec2(-f.y, f.x), ip = floor(p), fp = fract(p);
+  float d1 = 1e9, d2 = 1e9;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(i, j), r = g + hash2(ip + g) - fp;
+    float d = length(vec2(dot(r, f) / k, dot(r, n)));
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return d2 - d1;
+}
+
+// the body at one point: x height (in cells), y opacity (holes in the lace are see-through), z thickness.
+// The simulated body is a smooth, solid tube network. Where it is young and thin, a fan reaches a
+// little beyond it: a closed, ruffled margin, then a lace of veins with holes behind it.
+vec3 photoBody(vec2 uv, vec2 f, float young) {
+  vec2 p = uv * uSim;                                  // in cells, anchored to the dish
+  float d = bicubic(uBlur, uv).r;
+  float fan = textureLod(uBlur, uv, 2.0).r * young * 1.5;
+  float sup = max(d, fan);
+  float th = TH * (0.8 + 0.45 * vnoise(p * 0.6) + 0.25 * vnoise(p * 2.1));   // ruffled margin
+  float aa = fwidth(sup) + 1e-4;
+  float inside = smoothstep(th - aa, th + aa, sup);
+  if (inside <= 0.0) return vec3(0.0);
+
+  float thick = clamp((d - TH) / 0.5, 0.0, 1.0);
+  float hBase = 4.0 * sqrt(clamp((d - TH) / 0.45, 0.0, 1.0));   // smooth tube, as in Glanz
+  // how much of this point is thin sheet rather than tube
+  float sheet = (1.0 - smoothstep(TH, TH + 0.2, d)) * smoothstep(0.08, 0.45, young);
+
+  // lace at two scales: fine right behind the margin, coarser further back
+  float sF = max(1.2, 5.0 / uPx), sC = sF * 2.4;
+  float eF = lace(p / sF, f, 1.8) * sF;
+  float eC = lace(p / sC + 19.7, f, 2.2) * sC;
+  float wv = 0.55 + 0.6 * vnoise(p * 0.3);             // vein width varies along the network
+  float vF = 1.0 - smoothstep(0.0, 0.30 * sF * wv, eF);
+  float vC = 1.0 - smoothstep(0.0, 0.22 * sC * wv, eC);
+  float veins = mix(vC, max(vF, vC), young);
+
+  float margin = 1.0 - smoothstep(0.0, 0.05 + 0.06 * young, sup - th);   // closed rim at the front
+  float solid = max(1.0 - sheet, margin * young);
+  float opac = inside * max(solid, veins);
+  float film = inside * 0.18;                          // thin film stretched across the holes
+  // inside the thick body the coarse lace shows as raised veins under the surface
+  float inner = vC * smoothstep(0.25, 0.6, d) * 0.75;
+  float h = inside * (hBase + sheet * (0.8 * veins + 0.5 * margin) + inner * 0.7);
+  float tk = clamp(0.62 * thick + 0.12 * sheet * veins + 0.3 * inner, 0.0, 1.0);
+  return vec3(h, max(opac, film), tk);
+}
+
+// oat flake: a pale, fibrous, irregular flake that turns yellow under the slime
+vec4 oat(vec2 uv, float v) {
+  vec2 p = uv * uSim;
+  float edge = v + (vnoise(p * 0.9) - 0.5) * 0.35 + (vnoise(p * 2.6) - 0.5) * 0.12;
+  float aa = fwidth(edge) + 1e-4;
+  float cov = smoothstep(0.2 - aa, 0.2 + aa, edge);
+  float a = hash(floor(p / 9.0)) * 6.283;
+  vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
+  float fib = vnoise(q * vec2(0.5, 3.2)) * 0.6 + vnoise(q * vec2(1.2, 7.0)) * 0.4;
+  vec3 c = mix(vec3(0.78, 0.70, 0.54), vec3(0.95, 0.90, 0.78), fib);
+  c *= 0.8 + 0.3 * smoothstep(0.2, 0.7, v);            // flakes are thicker in the middle
+  return vec4(c, cov);
+}
+
+vec3 photoMode(vec2 uv) {
+  // ground: black velvet (dark field) or grey agar lit from above
+  vec2 q = uv - 0.5;
+  gGround = uAgar == 1
+    ? vec3(0.50, 0.50, 0.45) * (1.08 - 0.35 * dot(q, q)) + (vnoise(uv * uSim * 0.08) - 0.5) * 0.025
+    : vec3(0.018, 0.02, 0.02);
+  vec3 col = glossMode(uv, false);
+  vec4 B = bicubic(uBlur, uv);
+
+  // food as oat flakes
+  float v = (B.g - 0.5) * 2.0;
+  if (v > 0.05) { vec4 o = oat(uv, v); col = mix(col, o.rgb, o.a); }
+
+  // age and flow: from the old body towards the young front
+  float wa = textureLod(uAge, uv, 2.5).r, dw = textureLod(uBlur, uv, 2.0).r;
+  float young = clamp((dw - wa) / max(dw, 0.04) * 1.6, 0.0, 1.0);
+  vec2 ea = 3.0 / uSim;
+  vec2 g = vec2(textureLod(uAge, uv + vec2(ea.x, 0.0), 2.5).r - textureLod(uAge, uv - vec2(ea.x, 0.0), 2.5).r,
+                textureLod(uAge, uv + vec2(0.0, ea.y), 2.5).r - textureLod(uAge, uv - vec2(0.0, ea.y), 2.5).r);
+  vec2 gd = vec2(textureLod(uBlur, uv + vec2(ea.x, 0.0), 3.0).r - textureLod(uBlur, uv - vec2(ea.x, 0.0), 3.0).r,
+                 textureLod(uBlur, uv + vec2(0.0, ea.y), 3.0).r - textureLod(uBlur, uv - vec2(0.0, ea.y), 3.0).r);
+  g = length(g) > 1e-4 ? g : gd;
+  vec2 f = length(g) > 1e-5 ? normalize(g) : vec2(1.0, 0.0);
+
+  vec3 S = photoBody(uv, f, young);
+  // main veins (tube network, agents' trail), averaged over 3×3 cells: the thickest, most orange parts
+  float tb = 0.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 o = uv + vec2(i, j) / uSim;
+    tb += bilin(uTube, o) * min(1.0, uTubeVis) + (1.0 - exp(-bilin(uTrail, o) * 0.012)) * uAgentVis * 0.7;
+  }
+  float mainV = smoothstep(0.1, 0.6, tb / 9.0);
+  float walls = 1.0 - smoothstep(0.3, 0.5, B.b);
+  float op = S.y * walls;
+  // glow of the body on the ground (light scattered in the agar)
+  col += vec3(0.95, 0.75, 0.15) * smoothstep(0.0, 0.35, textureLod(uBlur, uv, 3.0).r) * (uAgar == 1 ? 0.03 : 0.07);
+  if (op <= 0.0) return col;
+
+  // normal from the height one canvas pixel away (heights are in cells)
+  vec2 px = 1.0 / (uSim * max(1.0, uPx));
+  float hx = photoBody(uv + vec2(px.x, 0.0), f, young).x, hy = photoBody(uv + vec2(0.0, px.y), f, young).x;
+  vec3 n = normalize(vec3(-vec2(hx - S.x, hy - S.x) * max(1.0, uPx) * 0.55, 1.0));
+  vec3 Ln = normalize(L), H = normalize(Ln + vec3(0.0, 0.0, 1.0));
+
+  // colour by thickness: pale lime film, lemon, egg yolk, orange in the thickest veins
+  float tk = clamp(S.z + 0.55 * mainV, 0.0, 1.0);
+  vec3 lime = vec3(0.80, 0.86, 0.34), lemon = vec3(0.98, 0.84, 0.14), yolk = vec3(0.97, 0.62, 0.07), orange = vec3(0.86, 0.40, 0.04);
+  vec3 alb = mix(lime, lemon, smoothstep(0.0, 0.35, tk));
+  alb = mix(alb, yolk, smoothstep(0.35, 0.75, tk));
+  alb = mix(alb, orange, smoothstep(0.75, 1.0, tk));
+  alb *= 0.92 + 0.12 * vnoise(uv * uSim * 1.7 + vec2(uTime * 0.2, -uTime * 0.12));  // streaming granules
+
+  float dif = clamp((dot(n, Ln) + 0.4) / 1.4, 0.0, 1.0);
+  float nh = max(dot(n, H), 0.0);
+  float spec = pow(nh, 240.0) * 1.4 + pow(nh, 40.0) * 0.12;
+  float fres = 0.03 + 0.97 * pow(1.0 - n.z, 5.0);
+  vec3 body = alb * (0.35 + 0.75 * dif);
+  // the thin film scatters the side light (dark field: it glows) and lets the agar show through
+  body += lime * (1.0 - tk) * (uAgar == 1 ? 0.08 : 0.2);
+  float seeThrough = (1.0 - smoothstep(0.05, 0.5, tk)) * (uAgar == 1 ? 0.55 : 0.2);
+  body = mix(body, col * mix(vec3(1.0), alb, 0.8) * 1.1, seeThrough);
+  body += (spec + envRefl(n) * fres * 0.6) * vec3(1.0, 0.98, 0.9) * smoothstep(0.05, 0.4, tk);
+  return mix(col, body, op);
 }
 
 // ---------------------------------------------------------------- schema
@@ -350,19 +507,21 @@ vec3 schemaMode(vec2 uv) {
 }
 
 void main() {
-  vec3 c = uMode == 0 ? pixelMode(vUv) : uMode == 1 ? bodyMode(vUv) : uMode == 2 ? glossMode(vUv) : schemaMode(vUv);
-  if (uDark == 1 && uMode != 3) {
+  gGround = cGround;
+  vec3 c = uMode == 0 ? pixelMode(vUv) : uMode == 1 ? bodyMode(vUv) : uMode == 2 ? glossMode(vUv, true)
+         : uMode == 3 ? schemaMode(vUv) : photoMode(vUv);
+  if ((uDark == 1 && uMode != 3) || uMode == 4) {
     // dark-field photograph: darker corners, fine static grain
     vec2 q = vUv - 0.5;
-    c *= 1.0 - 0.32 * smoothstep(0.2, 0.75, length(q * vec2(1.0, uSim.y / uSim.x)) );
-    c += (hash(floor(gl_FragCoord.xy / uDpr)) - 0.5) * 0.03;
+    c *= 1.0 - (uMode == 4 ? 0.42 : 0.32) * smoothstep(0.2, 0.75, length(q * vec2(1.0, uSim.y / uSim.x)) );
+    c += (hash(floor(gl_FragCoord.xy / uDpr)) - 0.5) * (uMode == 4 ? 0.035 : 0.03);
   }
   o = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 
   const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const MODES = { pixel: 0, body: 1, gloss: 2, schema: 3 };
+  const MODES = { pixel: 0, body: 1, gloss: 2, schema: 3, photo: 4 };
 
   class Renderer {
     constructor(canvas) {
@@ -378,8 +537,9 @@ void main() {
         if (this.sim) this.setSim(this.sim);
       });
       this.mode = 'pixel';
-      this.views = { pixel: 'pixel', body: 'body', gloss: 'gloss' };  // view → shader, set by the theme
+      this.views = { pixel: 'pixel', body: 'body', gloss: 'gloss', photo: 'photo' };  // view → shader, set by the theme
       this.darkfield = false;  // theme: dark-field finish of the dark views
+      this.agar = false;       // photo view: grey agar instead of black velvet
       this.showField = true;
       this.sim = null;
       this.t0 = performance.now();
@@ -393,6 +553,7 @@ void main() {
       this.pSource = this.program(FS_SOURCE);
       this.pBlur = this.program(FS_BLUR);
       this.pComp = this.program(FS_COMPOSITE);
+      this.pAge = this.program(FS_AGE);
     }
 
     program(fs) {
@@ -451,6 +612,9 @@ void main() {
         mucus: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
         a: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
         b: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR),
+        // photo view: age of the body, ping-pong; the one last written is this.ageCur
+        ageA: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
+        ageB: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
       };
       gl.bindTexture(gl.TEXTURE_2D, this.tex.a);
       gl.generateMipmap(gl.TEXTURE_2D);
@@ -460,7 +624,10 @@ void main() {
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
         return f;
       };
+      if (this.fbAgeA) { gl.deleteFramebuffer(this.fbAgeA); gl.deleteFramebuffer(this.fbAgeB); }
       this.fbA = fb(this.tex.a); this.fbB = fb(this.tex.b);
+      this.fbAgeA = fb(this.tex.ageA); this.fbAgeB = fb(this.tex.ageB);
+      this.ageCur = 0; this.ageT = -1;  // ageT: sim step the age was last advanced to
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.uploaded = -1; // sim.version last uploaded
       this.mucusUploaded = -1;
@@ -528,8 +695,9 @@ void main() {
 
       // the blurred layers only change with the simulation
       const key = s.version + s.model;
-      if (mode !== 0 && (this.blurred !== key || (mode === 2 && !this.blurMips))) {
-        this.blurred = key; this.blurMips = mode === 2;
+      const mips = mode === 2 || mode === 4;
+      if (mode !== 0 && (this.blurred !== key || (mips && !this.blurMips))) {
+        this.blurred = key; this.blurMips = mips;
         let P = this.pSource;
         gl.useProgram(P.p);
         this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
@@ -541,24 +709,49 @@ void main() {
         this.pass(P, this.fbB, W, H);
         this.bind(P, 'uSrc', 0, T.b); gl.uniform2i(P.u.uDir, 0, 1);
         this.pass(P, this.fbA, W, H);
-        if (mode === 2) { gl.bindTexture(gl.TEXTURE_2D, T.a); gl.generateMipmap(gl.TEXTURE_2D); }
+        if (mips) { gl.bindTexture(gl.TEXTURE_2D, T.a); gl.generateMipmap(gl.TEXTURE_2D); }
       }
+      if (mode === 4) this.advanceAge();
 
       const P = this.pComp;
       gl.useProgram(P.p);
       this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
       this.bind(P, 'uChem', 3, T.chem); this.bind(P, 'uBlur', 4, T.a); this.bind(P, 'uTube', 6, T.tube);
       this.bind(P, 'uMucus', 7, T.mucus);
+      this.bind(P, 'uAge', 8, this.ageCur ? T.ageB : T.ageA);
       this.visibility(P);
       gl.uniform2f(P.u.uSim, W, H);
       gl.uniform1i(P.u.uMode, mode);
       gl.uniform1i(P.u.uDark, this.darkfield ? 1 : 0);
       gl.uniform1f(P.u.uDpr, Math.max(1, this.canvas.width / Math.max(1, this.canvas.clientWidth)));
       gl.uniform1f(P.u.uField, this.showField ? 1 : 0);
+      if (P.u.uPx) gl.uniform1f(P.u.uPx, this.canvas.width / W);
+      if (P.u.uAgar) gl.uniform1i(P.u.uAgar, this.agar ? 1 : 0);
       gl.uniform1f(P.u.uFieldRef, 1 / (s.p.foodEmit * 6));
       gl.uniform1f(P.u.uTime, (performance.now() - this.t0) / 1000);
       for (const k in this.c) if (P.u[k]) gl.uniform3fv(P.u[k], this.c[k]);
       this.pass(P, null, this.canvas.width, this.canvas.height);
+    }
+
+    // photo view: let the age follow the body density, time constant about 150 steps. After a reset,
+    // or when the view is opened late, the age starts from the present body (no front yet), except at
+    // the very start of a run, where the whole inoculum is young.
+    advanceAge() {
+      const gl = this.gl, s = this.sim, T = this.tex, W = s.W, H = s.H;
+      if (s.t === this.ageT) return;
+      const fresh = this.ageT < 0 || s.t < this.ageT || s.t - this.ageT > 400;
+      const k = fresh ? (s.t < 30 ? 0 : 1) : 1 - Math.exp(-(s.t - this.ageT) / 150);
+      const P = this.pAge;
+      gl.useProgram(P.p);
+      this.bind(P, 'uBlur', 0, T.a);
+      this.bind(P, 'uPrev', 1, this.ageCur ? T.ageB : T.ageA);
+      gl.uniform1f(P.u.uK, k);
+      if (fresh && k === 0) { gl.bindFramebuffer(gl.FRAMEBUFFER, this.ageCur ? this.fbAgeA : this.fbAgeB); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+      else this.pass(P, this.ageCur ? this.fbAgeA : this.fbAgeB, W, H);
+      this.ageCur ^= 1;
+      gl.bindTexture(gl.TEXTURE_2D, this.ageCur ? T.ageB : T.ageA);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      this.ageT = s.t;
     }
   }
 

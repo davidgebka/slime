@@ -19,7 +19,7 @@
   const MODEL_NOTES = Object.fromEntries(C.models.map((m) => [m.id, m.note]));
   const PRESETS = Object.fromEntries(C.presets.map((p) => [p.id, p.values]));
 
-  const MODES = ['pixel', 'body', 'gloss'];
+  const MODES = ['pixel', 'body', 'gloss', 'photo'];
   const STEPS_PER_SEC = 60;  // simulation rate at tempo 1×, independent of the display's refresh rate
   const STEP_BUDGET_MS = 14; // never spend more than this on simulation per frame
 
@@ -126,6 +126,7 @@
     $$('#presets button').forEach((b) => b.onclick = () => { Object.assign(sim.p, PRESETS[b.dataset.preset]); syncParams(); });
     $$('#scale button').forEach((b) => b.onclick = () => { state.scale = +b.dataset.scale; markScale(); init(true); });
     $('#field').onchange = (e) => { renderer.showField = e.target.checked; e.target.blur(); markArticle(); };
+    $('#agar').onchange = (e) => { renderer.agar = e.target.checked; e.target.blur(); markArticle(); };
     $$('.theme-toggle').forEach((b) => b.onclick = () => { b.blur(); setTheme(Themes.next(state.theme)); });
     $('#play').onclick = togglePlay;
     $('#m-play').onclick = togglePlay;
@@ -184,6 +185,7 @@
   function setMode(m) {
     renderer.mode = m;
     $$('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+    $('#agar-row').hidden = m !== 'photo';
     syncOverlays();
     markArticle();
   }
@@ -234,7 +236,7 @@
   function renderArticle() {
     const sc = SCENARIOS.find((x) => x.id === state.scenario);
     Article.render({
-      C, sc, model: state.model, view: renderer.mode, shader: renderer.views[renderer.mode], field: renderer.showField, seed: state.seed,
+      C, sc, model: state.model, view: renderer.mode, shader: renderer.views[renderer.mode], field: renderer.showField, agar: renderer.agar, seed: state.seed,
       W: sim.W, H: sim.H, present: presentCells(), secPerStep: sim.secPerStep, dishMM: sim.p.dishMM,
       hash: location.hash, scaleLabel: $('#scalebar span').textContent.replace(' ', '\u2009'),
       visible: { tubes: state.model !== 'agents', bio: state.model === 'plasmodium', agents: state.model !== 'tubes' },
@@ -293,6 +295,7 @@
     else if (k === 'm' || k === 'M') setMode(MODES[(MODES.indexOf(renderer.mode) + 1) % MODES.length]);
     else if (k === 'n' || k === 'N') loadScenario(state.scenario, newSeed());
     else if (k === 't' || k === 'T') { const ms = C.models.map((x) => x.id); setModel(ms[(ms.indexOf(state.model) + 1) % ms.length]); }
+    else if ((k === 'g' || k === 'G') && renderer.mode === 'photo') { const c = $('#agar'); c.checked = !c.checked; renderer.agar = c.checked; markArticle(); }
     else if (k === 'f' || k === 'F') { const c = $('#field'); c.checked = !c.checked; renderer.showField = c.checked; markArticle(); }
     else if (k === 'p' || k === 'P') setTheme(Themes.next(state.theme));
     else if (k === '.') singleStep();

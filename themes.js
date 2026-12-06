@@ -1,5 +1,5 @@
 // Theme registry. A theme is a stylesheet (colours, typography, layout, icons) plus the choice
-// of shader for each of the three views. The views themselves (Pixel, Körper, Glanz) are the
+// of shader for each view. The views themselves (Pixel, Körper, Glanz, Foto) are the
 // same in every theme; only how they are drawn differs. index.html links every theme's
 // stylesheet and enables the right one before the first paint.
 (function (global) {
@@ -8,14 +8,14 @@
   const THEMES = {
     lab: {
       label: 'Labor',
-      views: { pixel: 'pixel', body: 'body', gloss: 'gloss' },  // view → shader in render.js
+      views: { pixel: 'pixel', body: 'body', gloss: 'gloss', photo: 'photo' },  // view → shader in render.js
       decimal: '.',
       figures: 'panel',
     },
     paper: {
       label: 'Artikel',
       // Pixel becomes a line drawing, Körper and Glanz become dark-field photographs
-      views: { pixel: 'schema', body: 'body', gloss: 'gloss' },
+      views: { pixel: 'schema', body: 'body', gloss: 'gloss', photo: 'photo' },
       darkfield: true,
       decimal: ',',
       article: true,      // title, captions, references (article.js)
