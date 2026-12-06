@@ -9,7 +9,7 @@
 
     sections: {
       scenario: 'Szenario', model: 'Modell', tools: 'Werkzeug', view: 'Ansicht',
-      sim: 'Simulation', tubes: 'Röhren', bio: 'Biologie', agents: 'Verhalten', grid: 'Raster',
+      sim: 'Simulation', tubes: 'Röhren', bio: 'Biologie', env: 'Umwelt', agents: 'Verhalten', grid: 'Raster',
       analysis: 'Auswertung',
     },
 
@@ -95,6 +95,17 @@
         { k: 'waveLen', label: 'Wellenlänge', symbol: 'λ', min: 0.25, max: 3, step: 0.05, unit: 'Körperlängen' },
         { k: 'shearDelay', label: 'Verzögerung der Adern', symbol: 'τ', min: 0, max: 600, step: 10, unit: 's' },
       ],
+      // the dish and the life cycle (Phase 3b)
+      env: [
+        { k: 'temp', label: 'Temperatur', min: 0, max: 40, step: 1, unit: '°C' },
+        { k: 'humidity', label: 'Luftfeuchte', min: 20, max: 100, step: 5, unit: '%' },
+        { k: 'light', label: 'Licht', min: 0, max: 1, step: 0.05 },
+        { k: 'q10', label: 'Temperaturkoeffizient', symbol: 'Q₁₀', min: 1, max: 4, step: 0.1 },
+        { k: 'sclerotiumAfter', label: 'Stress bis Sklerotium', min: 1, max: 96, step: 1, unit: 'h' },
+        { k: 'reviveAfter', label: 'Erwachen nach', min: 0.5, max: 24, step: 0.5, unit: 'h' },
+        { k: 'sporeHunger', label: 'Hunger vor Sporenbildung', min: 6, max: 200, step: 2, unit: 'h' },
+        { k: 'sporeCommit', label: 'Licht bis Sporenbildung', min: 0.5, max: 12, step: 0.5, unit: 'h' },
+      ],
     },
     brush: { label: 'Pinsel', min: 1, max: 40, step: 1 },
     // protein share of newly painted food (P:C 2:1 = 67 % is balanced)
@@ -136,7 +147,8 @@
 
     status: {
       steps: 'T', agents: 'Agenten', body: 'Zellkörper', tubes: 'Röhren', sources: 'Quellen',
-      fps: 'FPS', step: 'Schritt', paused: 'pausiert', diet: 'Eiweiß',
+      fps: 'FPS', step: 'Schritt', paused: 'pausiert', diet: 'Eiweiß', hungry: 'hungrig',
+      stage: { sclerotium: 'Sklerotium', sporangia: 'Sporangien' },
     },
 
     // ---- article theme ---------------------------------------------------
@@ -208,7 +220,7 @@
         },
       },
       models: {
-        plasmodium: 'Das Modell Plasmodium koppelt Agenten und Röhrennetz und ergänzt eigene Regeln: Die Front meidet die eigene Schleimspur,[[reid2012]] Wachstum und Futter bilanzieren einen gemeinsamen Massevorrat, und der hintere Körper wird auf altem Schleim abgebaut, sodass der Körper wandert. Der Körper pumpt selbst: Eine peristaltische Kontraktionswelle mit der Periode *T* und einer Wellenlänge von etwa einer Körperlänge treibt eine Pendelströmung durch das Netz, auf Futter kontrahiert er stärker.[[alim2013]] Die Adern passen ihre Dicke dem mittleren Fluss an, aber mit einer Verzögerung *τ* von etwa zwei Minuten.[[marbach2023]] Nährstoffe tragen nur Adern, die mit Futter verbunden sind. Futter hat einen Eiweißanteil; der Körper wächst am besten bei Eiweiß zu Kohlenhydrat 2 : 1 und nimmt von dem Futter mehr auf, dessen Nährstoff seiner Kost gerade fehlt.[[dussutour2010]] Der Körper bleibt ein Stück: Bewegung und Abbau dürfen ihn nicht zerschneiden, nur Schleifen ohne versorgende Ader reißen.[[tero2010]] Uhr und Maßstab sind auf eine Wanderungsgeschwindigkeit von etwa 1,5 cm/h geeicht.[[alim2018]]{{fn:calib}}{{fn:pheno}}',
+        plasmodium: 'Das Modell Plasmodium koppelt Agenten und Röhrennetz und ergänzt eigene Regeln: Die Front meidet die eigene Schleimspur,[[reid2012]] Wachstum und Futter bilanzieren einen gemeinsamen Massevorrat, und der hintere Körper wird auf altem Schleim abgebaut, sodass der Körper wandert. Der Körper pumpt selbst: Eine peristaltische Kontraktionswelle mit der Periode *T* und einer Wellenlänge von etwa einer Körperlänge treibt eine Pendelströmung durch das Netz, auf Futter kontrahiert er stärker.[[alim2013]] Die Adern passen ihre Dicke dem mittleren Fluss an, aber mit einer Verzögerung *τ* von etwa zwei Minuten.[[marbach2023]] Nährstoffe tragen nur Adern, die mit Futter verbunden sind. Futter hat einen Eiweißanteil; der Körper wächst am besten bei Eiweiß zu Kohlenhydrat 2 : 1 und nimmt von dem Futter mehr auf, dessen Nährstoff seiner Kost gerade fehlt.[[dussutour2010]] Der Körper bleibt ein Stück: Bewegung und Abbau dürfen ihn nicht zerschneiden, nur Schleifen ohne versorgende Ader reißen.[[tero2010]] Wärme beschleunigt alles, was der Körper tut, Kälte und trockene Luft bremsen es.{{fn:env}} Trocknet die Schale aus, wird es kalt oder hungert der Körper lange im Dunkeln, verhärtet er zu einem ruhenden Sklerotium, das bei feuchter, milder Luft wieder erwacht. Hat er lange gehungert und fällt dann Licht auf ihn, bildet er unumkehrbar gestielte Sporangien.[[daniel1962]] Uhr und Maßstab sind auf eine Wanderungsgeschwindigkeit von etwa 1,5 cm/h geeicht.[[alim2018]]{{fn:calib}}{{fn:pheno}}',
         agents: 'Agentenmodell nach Jones[[jones2010]]: Jeder Agent tastet mit drei Sensoren die Spur vor sich ab, dreht sich zum stärksten Reiz, bewegt sich und legt Spur ab. Je nach Umgebung vermehren sich Agenten oder sterben.{{fn:pheno}}',
         tubes: 'Röhrenmodell nach Tero et al.[[tero2007]]: Auf einem Gitter fließt Protoplasma nach den Kirchhoffschen Regeln zwischen den Futterquellen. Die Leitfähigkeit einer Röhre wächst mit dem Fluss durch sie (Exponent *μ*) und zerfällt sonst (Rate *γ*); der Gesamtfluss ist *I*₀.{{fn:pheno}}',
         combined: 'Kopplung beider Modelle: Agenten erkunden die Fläche,[[jones2010]] das Röhrennetz optimiert den Transport zwischen den erreichten Quellen[[tero2007]] und lenkt die Agenten zurück auf die Röhren.{{fn:pheno}}',
@@ -255,9 +267,11 @@
         agents: 'Parameter des Agentenmodells[[jones2010]]',
         tubes: 'Parameter des Röhrenmodells[[tero2007]]',
         bio: 'Parameter des Plasmodiums',
+        env: 'Umwelt und Lebenszyklus',
       },
       footnotes: {
         calib: 'Zeit und Maßstab sind nur im Modell Plasmodium physikalisch geeicht: Schalenbreite {dish}, bei diesem Raster entspricht ein Schritt etwa {sec}. Die übrigen Modelle zählen Simulationsschritte.',
+        env: 'Die Temperatur wirkt mit einem Faktor *Q*₁₀ je 10 °C auf alle Raten; der Wert 2,5 ist aus der Pulsperiode geschätzt (über 10 min bei 1 °C, 1–2 min bei 22 °C). Hitzestress über 30 °C, die Wirkung trockener Luft und die Dauer bis zum Sklerotium sind Annahmen.',
         pheno: 'Die Modelle sind phänomenologisch. Kontinuumsmechanik (Gel-Sol-Übergang, Calcium, Aktomyosin) wird nicht simuliert.',
       },
       data: 'Jeder Lauf ist über Szenario und Seed reproduzierbar; dieser Lauf hat die Adresse {hash}. Biologische Grundlagen und Messwerte: SCIENCE.md; Röhrenmodell: TUBES.md.',

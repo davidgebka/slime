@@ -403,7 +403,8 @@
       // grid so that the per-tube flux starts in the sensitive range of f(q)
       // with K sources each drain only gets 1/(K−1) of the inflow: grow the inflow
       // with √(K−1), or the tubes to outlying sources starve (measured on the Tokyo map)
-      const dt = p.tdt, gamma = p.gamma, mu = p.mu;
+      // plasmodium: the tubes adapt at the organism's current rate (temperature, humidity)
+      const dt = s.model === 'plasmodium' ? p.tdt * s.activity : p.tdt, gamma = p.gamma, mu = p.mu;
       const gain = p.flow * this.flowScale * Math.sqrt(Math.max(1, act.length - 1));
       this.computeLight();
       const light = this.light, ld = p.lightDecay;

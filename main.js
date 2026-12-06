@@ -111,6 +111,7 @@
     };
     addParams(C.params.agents, $('#params'), (d, v) => { if (d.k === 'maxAgents') sim.ensureCap(v); markPreset(); });
     addParams(C.params.bio, $('#bio-params'));
+    addParams(C.params.env, $('#env-params'));
     addParams(C.params.tubes, $('#tube-params'));
 
     $$('#scenarios button[data-scenario]').forEach((b) => {
@@ -176,6 +177,7 @@
     $('#tube-section').hidden = m === 'agents';
     $('#agent-section').hidden = m === 'tubes';
     $('#bio-section').hidden = m !== 'plasmodium';
+    $('#env-section').hidden = m !== 'plasmodium';
     $('#scalebar').hidden = m !== 'plasmodium';
     $('#tube-reset').textContent = m === 'tubes' ? C.text.tubeLattice : C.text.tubeClear;
     $$('#tube-params .param').forEach((el) => { el.hidden = el.dataset.only === 'coupled' && !sim.coupled; });
@@ -240,7 +242,7 @@
       C, sc, model: state.model, view: renderer.mode, shader: renderer.views[renderer.mode], field: renderer.showField, seed: state.seed,
       W: sim.W, H: sim.H, present: presentCells(), secPerStep: sim.secPerStep, dishMM: sim.p.dishMM,
       hash: location.hash, scaleLabel: $('#scalebar span').textContent.replace(' ', '\u2009'),
-      visible: { tubes: state.model !== 'agents', bio: state.model === 'plasmodium', agents: state.model !== 'tubes' },
+      visible: { tubes: state.model !== 'agents', bio: state.model === 'plasmodium', env: state.model === 'plasmodium', agents: state.model !== 'tubes' },
     });
   }
   function togglePlay() { state.running = !state.running; syncPlay(); }
@@ -355,7 +357,9 @@
       const bio = sim.model === 'plasmodium';
       const ag = sim.model === 'tubes' ? '' : ` · ${bio ? L.body : L.agents} <b>${sim.n}</b>`;
       const t = bio ? `<b>${clock(sim.seconds)}</b><span class="opt"> · ${L.steps} <b>${pad(sim.t, 6)}</b></span>` : `${L.steps} <b>${pad(sim.t, 6)}</b>`;
-      const dt = bio && sim.intakeP + sim.intakeC > 1e-6 ? ` · ${L.diet} <b>${Math.round(sim.diet * 100)} %</b>` : '';
+      let dt = bio && sim.intakeP + sim.intakeC > 1e-6 ? ` · ${L.diet} <b>${Math.round(sim.diet * 100)} %</b>` : '';
+      if (bio && sim.stage !== 'plasmodium') dt += ` · <b>${L.stage[sim.stage]}</b>`;
+      else if (bio && sim.n && sim.hungry > 6 * 3600) dt += ` · ${L.hungry} <b>${Math.round(sim.hungry / 3600)} h</b>`;
       if (bio) updateScaleBar();
       if (theme.article) {
         if (bio) $('#fig-time').innerHTML = `<i>t</i>\u2009=\u2009${Article.clock(sim.seconds)}`;

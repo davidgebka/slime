@@ -221,6 +221,27 @@ Regelung zum Zielverhältnis ist da, erreicht 67 % aber nicht ganz.
 
 Noch nicht umgesetzt: der Wachstumseinbruch bei sehr hoher Zuckerkonzentration (über 60 g/L).
 
+### 3.4 Stand Phase 3b: Umwelt und Lebenszyklus
+
+Neuer Abschnitt **Umwelt** im Panel (nur Modell Plasmodium). Bei den Standardwerten (22 °C,
+90 % Luftfeuchte, dunkel) ändert sich am Verhalten nichts.
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Temperatur | Aktivität = *Q*₁₀^((T − 22)/10) mit *Q*₁₀ = 2,5; sie skaliert Bewegung, Wachstum, Rückbau, Grundumsatz, Aderanpassung und den Puls | geschätzt aus der Pulsperiode: 1–2 min bei 22 °C, über 10 min bei 1 °C (Wohlfarth-Bottermann) |
+| Hitze | über 30 °C fällt die Aktivität linear, bei 36 °C ist sie null | Annahme |
+| Trockene Luft | unter 60 % Luftfeuchte sinkt die Aktivität, bei 20 % auf 5 % | Annahme |
+| Sklerotium | Stress sammelt sich aus Trockenheit (unter 70 %), Kälte (unter 10 °C) oder Hunger über 24 h im Dunkeln (halb gewichtet); nach `sclerotiumAfter` = 36 h Stress verhärtet der Körper: keine Bewegung, kein Wachstum, keine Adern, Farbe orange-braun, kein Puls | 1.10; Dauer angelehnt an das Trocknen über 2–3 Tage im Labor |
+| Erwachen | bei mindestens 80 % Luftfeuchte und 10 °C nach `reviveAfter` = 3 h | 1.10 |
+| Sporangien | nach `sporeHunger` = 96 h ohne Futter und `sporeCommit` = 4 h Licht (Licht über 0,3) unumkehrbar: etwa eine Kapsel je 120 Zellen, mindestens 3, je etwa 1,5 mm; der übrige Körper wird in etwa einer Stunde aufgebraucht, Adern und Spur verblassen | Daniel & Rusch 1962 (1.10); die 4 Tage sind nicht sicher belegt, darum Parameter |
+
+Tests (260×192): bei 12 °C bedeckt die Schleimspur nach 2500 Schritten 39 % der Fläche von
+22 °C; Trockenheit (40 %) macht ein Sklerotium, das sich nicht rührt und bei 90 % wieder
+wandert; Sporangien nur mit Licht nach Hunger, nicht im Dunkeln, und nicht umkehrbar.
+
+Offen: Lichtscheu (Licht als Abstoßer wirkt schon über das Werkzeug), Hitzetod,
+Austrocknen des Futters.
+
 ## 4. Quellen (Links)
 
 - Reid et al. 2012, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC3491460

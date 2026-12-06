@@ -51,7 +51,7 @@ void main() {
 precision highp float;
 in vec2 vUv;
 out vec4 o;
-uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus, uFoodP;
+uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus, uFoodP, uSpore;
 // food colour by protein share (Dussutour et al. 2010): balanced food (P:C 2:1) keeps the
 // theme's food colour, protein-rich food turns amber, carbohydrate-rich food cool white
 vec3 foodTint(vec3 c, vec2 uv) {
@@ -70,6 +70,25 @@ float wave(vec2 uv) {
 uniform vec3 cSlime, cFood, cPoison, cRepel, cWall, cWallEdge;
 // theme: ground of the dark views, paper and ink of the schema, dark-field finish (vignette, grain)
 uniform vec3 cGround, cPaper, cInk;
+// sporangia: dark, round heads on the dried-out plasmodium
+uniform vec3 cSpore;
+vec3 sporangia(vec3 col, vec2 uv) {
+  float s = texture(uSpore, uv).r;
+  if (s < 0.02) return col;
+  vec2 e = 1.0 / uSim;
+  vec2 g = vec2(texture(uSpore, uv + vec2(e.x, 0.0)).r - texture(uSpore, uv - vec2(e.x, 0.0)).r,
+                texture(uSpore, uv + vec2(0.0, e.y)).r - texture(uSpore, uv - vec2(0.0, e.y)).r);
+  float a = smoothstep(0.02, 0.15, s);
+  if (uMode == 3) {   // schema: ink-filled circles
+    float edge = 1.0 - smoothstep(0.0, 0.12, abs(s - 0.08));
+    return mix(mix(col, mix(cPaper, cInk, 0.7), a), cInk, edge);
+  }
+  vec3 n = normalize(vec3(-g * 4.0, 1.0));
+  vec3 L = normalize(vec3(-0.5, 0.6, 0.8));
+  float dif = clamp(dot(n, L), 0.0, 1.0);
+  float spec = pow(max(dot(n, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 40.0);
+  return mix(col * 0.55, cSpore * (0.45 + 0.75 * dif) + spec * 0.35, a);
+}
 uniform int uDark;
 uniform float uDpr;
 
@@ -366,6 +385,7 @@ vec3 schemaMode(vec2 uv) {
 
 void main() {
   vec3 c = uMode == 0 ? pixelMode(vUv) : uMode == 1 ? bodyMode(vUv) : uMode == 2 ? glossMode(vUv) : schemaMode(vUv);
+  c = sporangia(c, vUv);
   if (uDark == 1 && uMode != 3) {
     // dark-field photograph: darker corners, fine static grain
     vec2 q = vUv - 0.5;
@@ -436,7 +456,9 @@ void main() {
         cSlime: col('--slime', '#c8f26a'), cFood: col('--food', '#f2eee3'), cPoison: col('--poison', '#ff5c5c'),
         cRepel: col('--repel', '#6aa6d8'), cWall: col('--wall', '#2c3036'), cWallEdge: col('--wall-edge', '#474e57'),
         cGround: col('--ground', '#000000'), cPaper: col('--paper', '#ffffff'), cInk: col('--ink', '#1b1b1b'),
+        cSpore: col('--spore', '#2b2320'),
       };
+      this.cSclerotium = col('--sclerotium', '#b5682c');
     }
 
     texture(internal, format, type, w, h, filter, mip) {
@@ -465,6 +487,7 @@ void main() {
         tube: this.texture(gl.R32F, gl.RED, gl.FLOAT, W, H, gl.NEAREST),
         mucus: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
         foodP: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
+        spore: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
         a: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
         b: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR),
       };
@@ -479,7 +502,7 @@ void main() {
       this.fbA = fb(this.tex.a); this.fbB = fb(this.tex.b);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.uploaded = -1; // sim.version last uploaded
-      this.mucusUploaded = -1; this.foodPUploaded = -1;
+      this.mucusUploaded = -1; this.foodPUploaded = -1; this.sporeUploaded = -1;
       this.blurred = -1;  // sim.version last blurred
     }
 
@@ -515,8 +538,8 @@ void main() {
     // at full speed. Fade it out when it would flicker (phase jumps of more than ~1/6 cycle).
     waveUniforms(P) {
       const gl = this.gl, s = this.sim, w = s.tubes && s.tubes.wave;
-      if (!w || !w.on || s.model !== 'plasmodium') { gl.uniform1f(P.u.uWaveAmp, 0); return; }
-      const ph = 2 * Math.PI * s.seconds / s.p.pulsePeriod;
+      if (!w || !w.on || s.model !== 'plasmodium' || s.stage !== 'plasmodium') { gl.uniform1f(P.u.uWaveAmp, 0); return; }
+      const ph = s.pulsePhase;   // advances faster when warm, slower when cold (Sim.activity)
       const now = performance.now();
       if (this.wavePrev !== undefined && now > this.waveT) {
         const rate = Math.abs(ph - this.wavePrev) / ((now - this.waveT) / 16.7);   // rad per 60 Hz frame
@@ -556,6 +579,10 @@ void main() {
           this.foodPUploaded = s.mapVersion;
         }
         this.upload(T.tube, gl.RED, gl.FLOAT, s.tube);
+        if (s.spore && s.sporeVersion !== this.sporeUploaded) {
+          this.upload(T.spore, gl.RED, gl.UNSIGNED_BYTE, s.spore);
+          this.sporeUploaded = s.sporeVersion;
+        }
         // the slime film changes slowly: refresh it every few steps, or when it was edited
         if (s.mucusVersion !== this.mucusUploaded || (s.model === 'plasmodium' && (s.t & 3) === 0)) {
           const m8 = this.mucus8 && this.mucus8.length === s.mucus.length ? this.mucus8 : (this.mucus8 = new Uint8Array(s.mucus.length));
@@ -589,7 +616,7 @@ void main() {
       gl.useProgram(P.p);
       this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
       this.bind(P, 'uChem', 3, T.chem); this.bind(P, 'uBlur', 4, T.a); this.bind(P, 'uTube', 6, T.tube);
-      this.bind(P, 'uMucus', 7, T.mucus); this.bind(P, 'uFoodP', 8, T.foodP);
+      this.bind(P, 'uMucus', 7, T.mucus); this.bind(P, 'uFoodP', 8, T.foodP); this.bind(P, 'uSpore', 9, T.spore);
       this.visibility(P);
       gl.uniform2f(P.u.uSim, W, H);
       gl.uniform1i(P.u.uMode, mode);
@@ -600,6 +627,11 @@ void main() {
       gl.uniform1f(P.u.uTime, (performance.now() - this.t0) / 1000);
       this.waveUniforms(P);
       for (const k in this.c) if (P.u[k]) gl.uniform3fv(P.u[k], this.c[k]);
+      // a sclerotium is a hard, orange-brown crust: the body colour turns over about an hour
+      if (s.model === 'plasmodium' && s.stage === 'sclerotium') {
+        const m = 0.85 * s.stageMix, a = this.c.cSlime, b = this.cSclerotium;
+        gl.uniform3fv(P.u.cSlime, a.map((v, i) => v + (b[i] - v) * m));
+      }
       this.pass(P, null, this.canvas.width, this.canvas.height);
     }
   }

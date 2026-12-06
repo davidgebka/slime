@@ -356,5 +356,60 @@ test('u-trap: own slime trail lets the plasmodium escape, a coated dish does not
   return `clean: food after ${clean} steps, coated: not within 30000, ${sc.n} agents alive`;
 });
 
+// ---------------------------------------------------------------- environment and life cycle
+const slimeCells = (s) => { let n = 0; for (let i = 0; i < s.mucus.length; i++) if (s.mucus[i] > 0.05) n++; return n; };
+const starve = (s) => { for (let i = 0; i < s.type.length; i++) if (s.type[i] === T_FOOD) s.setCell(i, T_EMPTY); s.mapVersion++; };
+
+test('environment: cold slows the plasmodium down (Q10)', () => {
+  const warm = scenario('dish', 1, 260, 192), cold = scenario('dish', 1, 260, 192);
+  cold.p.temp = 12;
+  for (let i = 0; i < 2500; i++) { warm.step(); cold.step(); }
+  const w = slimeCells(warm), c = slimeCells(cold);
+  assert(Math.abs(cold.activity - 1 / 2.5) < 1e-9, `activity at 12 °C is ${cold.activity}`);
+  assert(c < 0.75 * w, `slime trail at 12 °C ${c} cells vs ${w} at 22 °C`);
+  return `slime trail ${c} cells at 12 °C vs ${w} at 22 °C`;
+});
+
+test('life cycle: drought turns the plasmodium into a sclerotium, moisture revives it', () => {
+  const s = scenario('dish', 1, 260, 192);
+  for (let i = 0; i < 800; i++) s.step();
+  s.p.humidity = 40; s.p.sclerotiumAfter = 1; s.p.reviveAfter = 1;
+  let i = 0;
+  while (s.stage === 'plasmodium' && i++ < 4000) s.step();
+  assert(s.stage === 'sclerotium', `no sclerotium after ${i} dry steps (stress ${(s.stress / 3600).toFixed(2)} h)`);
+  const n = s.n, x = Float32Array.from(s.ax.subarray(0, n));
+  for (let k = 0; k < 400; k++) s.step();
+  assert(s.n === n && s.ax.subarray(0, n).every((v, k) => v === x[k]), 'the sclerotium moved or changed');
+  s.p.humidity = 90;
+  let j = 0;
+  while (s.stage === 'sclerotium' && j++ < 4000) s.step();
+  assert(s.stage === 'plasmodium', `still a sclerotium ${j} steps after wetting`);
+  for (let k = 0; k < 300; k++) s.step();
+  assert(s.ax.subarray(0, Math.min(n, s.n)).some((v, k) => v !== x[k]), 'revived plasmodium does not move');
+  return `sclerotium after ${i} dry steps, ${n} cells; revived ${j} steps after wetting`;
+});
+
+test('life cycle: only light after long hunger makes sporangia, irreversibly (Daniel & Rusch 1962)', () => {
+  const s = scenario('dish', 1, 260, 192);
+  for (let i = 0; i < 600; i++) s.step();
+  starve(s);
+  s.p.sporeHunger = 2; s.p.sporeCommit = 1;
+  for (let i = 0; i < 1500; i++) s.step();   // hungry, but in the dark
+  assert(s.stage === 'plasmodium', `stage ${s.stage} in the dark`);
+  assert(s.hungry >= 2 * 3600, `only ${(s.hungry / 3600).toFixed(1)} h hungry`);
+  s.p.light = 1;
+  let i = 0;
+  while (s.stage === 'plasmodium' && i++ < 3000) s.step();
+  assert(s.stage === 'sporangia', `no sporangia after ${i} steps of light`);
+  s.p.light = 0; s.p.humidity = 90;
+  for (let k = 0; k < 1500; k++) s.step();
+  let heads = 0;
+  for (let k = 0; k < s.spore.length; k++) if (s.spore[k] > 200) heads++;
+  assert(s.stage === 'sporangia', 'sporulation was reversed');
+  assert(s.heads.length >= 3 && heads > 0, `${s.heads.length} heads`);
+  assert(s.n < 50, `${s.n} cells left of the plasmodium`);
+  return `sporangia after ${i} steps of light, ${s.heads.length} heads`;
+});
+
 console.log(failed ? `\n${failed} test(s) failed` : '\nall tests passed');
 process.exit(failed ? 1 : 0);

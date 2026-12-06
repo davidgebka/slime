@@ -9,13 +9,13 @@ in [TUBES.md](TUBES.md), die Oberfläche in [THEMES.md](THEMES.md).
 |---|---|---|
 | 1 | Maßstab, Uhr, Schleimspur als Gedächtnis, U-Falle | **fertig**, auf `main` |
 | – | Darstellungen „Labor“ und „Artikel“ (Theme-Schicht) | **fertig**, auf `main`, siehe THEMES.md |
-| 2 | Peristaltik, Pendelströmung, verzögerte Aderanpassung, Puls, ein Körper | **fertig** auf dem Entwicklungszweig, alle Tests grün |
-| 3 | zwei Nährstoffe (Protein:Kohlenhydrat), Feuchte/Temperatur, Lebenszyklus, Bitterstoff mit Gewöhnung, Vorwegnahme | **3a Nährstoffe fertig** (SCIENCE.md 3.3), Rest offen |
+| 2 | Peristaltik, Pendelströmung, verzögerte Aderanpassung, Puls, ein Körper | **fertig**, auf `main` |
+| 3 | zwei Nährstoffe (Protein:Kohlenhydrat), Feuchte/Temperatur, Lebenszyklus, Bitterstoff mit Gewöhnung, Vorwegnahme | **3a Nährstoffe** (SCIENCE.md 3.3) auf `main`; **3b Umwelt und Lebenszyklus** (3.4) auf dem Entwicklungszweig; Bitterstoff und Vorwegnahme offen |
 | 4 | Signalstoff, der mit dem Strom wandert, und Gedächtnis in den Röhrendicken | offen |
 | 5+6 | Laborpanel mit Messwerten und Netzkennzahlen, Versuchs-Szenarien, Doku | offen |
 
-Zweige: `main` = Phase 1 plus Theme-Schicht (über GitHub Pages online).
-`claude/slime-mold-simulation-oubx0n` = zusätzlich Phase 2.
+Zweige: `main` = Phasen 1, 2 und 3a plus Theme-Schicht (über GitHub Pages online).
+`claude/slime-mold-simulation-oubx0n` = zusätzlich Phase 3b.
 
 ### Theme-Schicht (auf main)
 
@@ -57,7 +57,7 @@ und Messwerte in SCIENCE.md, Abschnitt 3.1.
   mit Reglern, Uhr in der Statuszeile, 1-cm-Maßstabsbalken, Hinweis oben rechts
 - `test/run.js`: Barrieren-Test, U-Fallen-Test (sauber entkommt, beschichtet nicht, lebt aber)
 
-## Phase 2 (fertig, auf dem Entwicklungszweig)
+## Phase 2 (fertig, auf main)
 
 ### Was gebaut ist
 

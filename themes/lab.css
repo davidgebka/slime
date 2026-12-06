@@ -14,6 +14,8 @@
   --repel: #6aa6d8;
   --wall: #2c3036;
   --wall-edge: #474e57;
+  --sclerotium: #b5682c;  /* hardened, dormant plasmodium */
+  --spore: #3a302a;       /* sporangia heads */
 
   --font: "JetBrains Mono", "IBM Plex Mono", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }

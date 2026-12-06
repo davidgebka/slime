@@ -122,6 +122,11 @@
     <p class="dim small"><span class="note">${esc(T.secPerStep)}</span> <b id="sec-per-step"></b> · <span class="note">${esc(T.dish)}</span> <b id="dish-mm"></b></p>
   </section>
 
+  <section id="env-section">
+    <h2>${esc(S.env)}</h2>
+    ${table('env')}<div id="env-params" class="ptable"></div>
+  </section>
+
   <section id="agent-section">
     <h2>${esc(S.agents)}</h2>
     <div class="seg" id="presets">${segButtons(C.presets, 'preset')}</div>

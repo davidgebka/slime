@@ -67,6 +67,17 @@
     foodYield: 6,      // biomass (agents) gained per unit of food eaten
     metab: 0.00001,    // reserve burnt per agent and step (maintenance; starves over days)
     recycle: 0.998,    // share of a resorbed agent's mass returned to the reserve
+    // environment (plasmodium): see SCIENCE.md 1.10 and 3.4
+    temp: 22,          // °C; activity doubles about every 7.5 °C (pulse period >10 min at 1 °C, 1–2 min at 22 °C)
+    q10: 2.5,          // activity factor per 10 °C, estimated from the pulse period
+    heatLimit: 30,     // °C above which activity drops (assumption; to zero 6 °C higher)
+    humidity: 90,      // % relative humidity of the dish; dry air slows the plasmodium (assumption below 60 %)
+    light: 0,          // illumination 0..1 (the lab keeps plasmodia in the dark)
+    // life cycle: sclerotium (dry, cold or hungry in the dark) and sporangia (hungry, then light)
+    sclerotiumAfter: 36, // hours of stress until the plasmodium hardens to a sclerotium
+    reviveAfter: 3,    // hours of moist, mild conditions until a sclerotium becomes active again
+    sporeHunger: 96,   // hours without food after which light can trigger sporulation
+    sporeCommit: 4,    // hours of light until sporulation is irreversible
     // nutrition (Dussutour et al. 2010): food has a protein share; growth is best at P:C 2:1
     dietTarget: 0.67,  // protein share of the diet with the best growth (P:C 2:1)
     dietWidth: 0.45,   // how fast growth drops away from the target share
@@ -101,6 +112,9 @@
       this.foodP = new Float32Array(N);   // protein share of the food in a cell (0..1)
       this.foodProtein = 0.67;            // protein share of newly painted food (balanced)
       this.intakeP = 0; this.intakeC = 0; // recently eaten protein and carbohydrate
+      this.resetLife();
+      this.spore = new Uint8Array(N);     // sporangia heads (height 0..255) for the renderer
+      this.sporeVersion = 0;
       this.occ = new Uint8Array(N);
       this.open = new Float32Array(N).fill(1); // 0 on walls: multiplicative mask for diffusion
       this.scent = new Float32Array(N); // trail + chemW*chem, BLOCKED on walls (what agents sense)
@@ -239,6 +253,8 @@
     clearSlime() {
       this.n = 0; this.occ.fill(0); this.trail.fill(0); this.version++; this.reserve = 0;
       this.intakeP = this.intakeC = 0;
+      if (this.spore) { this.spore.fill(0); this.sporeVersion++; }
+      this.resetLife();
       if (this.tubes && this.model !== 'agents') this.tubes.clear();   // tubes are slime too
     }
 
@@ -323,7 +339,9 @@
       const occ = this.occ, type = this.type, trail = this.trail, food = this.food, sc = this.scent;
       const bio = this.model === 'plasmodium', coh = bio ? p.cohesion : 0;
 
+      const act = bio ? this.activity : 1;
       for (let i = this.n - 1; i >= 0; i--) {
+        if (act < 1 && random() >= act) { moved[i] = 0; continue; }
         const x = ax[i], y = ay[i];
         let c = adx[i], s = ady[i];
         // three sensors: forward, and (c, s) rotated by ±SA
@@ -411,7 +429,9 @@
       const p = this.p, W = this.W, H = this.H, chem = this.chem, occ = this.occ, type = this.type;
       const tube = this.tube, feed = this.coupled ? p.tubeFeed : 0;
       const mucus = this.mucus, bio = this.model === 'plasmodium', mg = bio ? p.mucusGrowth : 0;
-      if (bio) { this.reserve -= p.metab * this.n * 4; this.forgetDiet(); }   // growShrink runs every 4th step
+      const act = bio ? this.activity : 1;
+      if (bio) { this.reserve -= p.metab * this.n * 4 * act; this.forgetDiet(); this.life(); }   // growShrink runs every 4th step
+      if (bio && this.stage !== 'plasmodium') return;   // dormant or fruiting: no growth
       // 0 while there is a reserve, rising to 1 as it is used up
       const starving = bio ? Math.min(1, Math.max(0, -this.reserve) / (0.02 * this.n + 1)) : 0;
       if (bio && this.reserve < 0) this.reserve = Math.max(this.reserve, -0.02 * this.n - 1);
@@ -440,13 +460,14 @@
         // the loose end of a strand on old slime is reeled in quickly (its protoplasm
         // streams back into the body); a growing tip on fresh agar hardly has slime
         if (bio && pd > 0 && this.count(x, y, 1) <= 2) pd *= p.tipRetract;
+        if (bio) pd *= act;
         if (pd > 0 && random() < pd && !(bio && this.holds(x, y) && this.cuts(x, y, -1) && !this.mayTear(x, y))) {
           this.die(i, bio); continue;
         }
 
         if ((!bio && !this.moved[i]) || this.n >= p.maxAgents) continue;
         if (bio && this.reserve < 1) continue;   // no material to grow
-        if (bio) { this.extend(x, y, fed, mg); continue; }
+        if (bio) { if (act >= 1 || random() < act) this.extend(x, y, fed, mg); continue; }
         const c9 = this.count(x, y, 4) - 1;
         if (c9 < 1 || c9 > 10) continue;
         if (random() >= p.growth + p.growthFood * fed) continue;
@@ -614,6 +635,7 @@
       return Math.max(0.1, 1 - d * d);
     }
     eat(amount, protein) {
+      if (amount > 0) this.hungry = 0;
       this.intakeP += amount * protein; this.intakeC += amount * (1 - protein);
       this.reserve += amount * this.p.foodYield * this.dietQuality(this.diet);
     }
@@ -629,6 +651,91 @@
     forgetDiet() {
       const k = Math.pow(0.5, 4 * this.secPerStep / (this.p.dietMemory * 3600));
       this.intakeP *= k; this.intakeC *= k;
+    }
+
+    // ---- environment and life cycle (plasmodium) -------------------------------
+    // biological rate relative to 22 °C in moist air: Q10 law, heat stress above heatLimit,
+    // slower in dry air (the last two are assumptions, see SCIENCE.md 3.4)
+    get activity() {
+      const p = this.p;
+      let a = Math.pow(p.q10, (p.temp - 22) / 10);
+      if (p.temp > p.heatLimit) a *= Math.max(0, 1 - (p.temp - p.heatLimit) / 6);
+      if (p.humidity < 60) a *= Math.max(0.05, (p.humidity - 20) / 40);
+      return a;
+    }
+    resetLife() {
+      this.stage = 'plasmodium';   // 'plasmodium' | 'sclerotium' | 'sporangia'
+      this.stageMix = 0;           // 0..1: how far the change of stage has progressed (rendering)
+      this.stress = 0;             // seconds of drought, cold or hunger (towards the sclerotium)
+      this.hungry = 0;             // seconds since the plasmodium last ate
+      this.wet = 0;                // seconds of moist, mild conditions (sclerotium revives)
+      this.lightDose = 0;          // seconds of light after long hunger (towards sporulation)
+      this.heads = [];             // sporangia: {x, y, r}
+      this.pulsePhase = this.pulsePhase || 0;
+    }
+    // called every 4 steps. Sclerotium: drought, cold or long hunger in the dark harden the
+    // plasmodium; moist, mild air revives it. Sporangia: after long hunger, light commits the
+    // plasmodium to fruiting, irreversibly (Daniel & Rusch 1962; SCIENCE.md 1.10)
+    life() {
+      const p = this.p, dt = 4 * this.secPerStep, H = 3600;
+      if (this.n === 0) { if (this.stage !== 'sporangia') this.resetLife(); return; }
+      this.stageMix = Math.min(1, this.stageMix + dt / H);   // a change of stage takes about an hour to show
+      if (this.stage === 'sporangia') return;
+      if (this.stage === 'sclerotium') {
+        if (p.humidity >= 80 && p.temp >= 10) this.wet += dt; else this.wet = 0;
+        if (this.wet >= p.reviveAfter * H) { this.stage = 'plasmodium'; this.stageMix = 0; this.stress = 0; this.wet = 0; this.hungry = 0; }
+        return;
+      }
+      this.hungry += dt;
+      // fruiting: hungry for long enough, then light
+      if (this.hungry >= p.sporeHunger * H && p.light > 0.3) {
+        this.lightDose += dt;
+        if (this.lightDose >= p.sporeCommit * H) { this.sporulate(); return; }
+      } else this.lightDose = 0;
+      // dormancy: drought, cold, or (in the dark) long hunger
+      const dry = Math.min(1, Math.max(0, (70 - p.humidity) / 40));
+      const cold = Math.min(1, Math.max(0, (10 - p.temp) / 8));
+      const starve = p.light <= 0.3 && this.hungry >= 24 * H ? 0.5 : 0;
+      const s = Math.max(dry, cold, starve);
+      this.stress = s > 0 ? this.stress + dt * s : Math.max(0, this.stress - dt);
+      if (this.stress >= p.sclerotiumAfter * H) { this.stage = 'sclerotium'; this.stageMix = 0; this.wet = 0; }
+    }
+    // the body gathers into stalked heads, one per ~120 cells, at least a few
+    sporulate() {
+      this.stage = 'sporangia'; this.stageMix = 0;
+      const k = Math.max(3, Math.round(this.n / 120)), heads = [];
+      const r = Math.max(2.5, 0.7 / this.mmPerCell);   // heads about 1 mm across, on a short stalk
+      for (let tries = 0; heads.length < k && tries < k * 40; tries++) {
+        const i = (random() * this.n) | 0, x = this.ax[i], y = this.ay[i];
+        if (heads.every((h) => Math.hypot(h.x - x, h.y - y) > r * 3)) heads.push({ x, y, r });
+      }
+      this.heads = heads;
+    }
+    // fruiting: the plasmodium streams into the heads, which grow
+    fruit() {
+      if ((this.t & 3) === 0) {
+        this.stageMix = Math.min(1, this.stageMix + 4 * this.secPerStep / 3600);
+        // the rest of the body is used up over the next hour
+        const q = this.stageMix;
+        this.removeAgentsWhere(() => random() < 0.004 + q * 0.03);
+        // the emptied veins and the trail fade with the body
+        const k = 1 - 0.01 - 0.03 * q, tb = this.tube, tr = this.trail;
+        for (let i = 0; i < tb.length; i++) { tb[i] *= k; tr[i] *= k; }
+      }
+      if ((this.t & 15) === 0) this.paintHeads();
+    }
+    paintHeads() {
+      const sp = this.spore, W = this.W, g = this.stageMix;
+      sp.fill(0);
+      for (const h of this.heads) {
+        const r = h.r * (0.3 + 0.7 * g);
+        this.forDisc(h.x, h.y, r, (x, y, ci) => {
+          const d = Math.hypot(x + 0.5 - h.x, y + 0.5 - h.y) / r;
+          const v = Math.sqrt(Math.max(0, 1 - d * d)) * 255;
+          if (v > sp[ci]) sp[ci] = v;
+        });
+      }
+      this.sporeVersion++;
     }
 
     die(i, bio) {
@@ -655,11 +762,16 @@
       } else {
         const tw = this.coupled ? p.tubeW : 0;
         this.diffuse(this.trail, p.trailDiff, 1 - p.trailDecay, this.scent, this.chem, p.chemW, this.tube, tw);
-        if (this.model === 'plasmodium') this.slimeTrail();
-        this.moveAgents();
+        const bio = this.model === 'plasmodium', live = !bio || this.stage === 'plasmodium';
+        if (bio) {
+          this.pulsePhase += 2 * Math.PI * this.secPerStep * this.activity / p.pulsePeriod;
+          if (live) this.slimeTrail();
+        }
+        if (live) this.moveAgents();
+        else if (this.stage === 'sporangia') this.fruit();
         if (this.t % 4 === 0) this.growShrink();
         if (this.t % 256 === 0) this.renormalize();
-        if (this.coupled && this.tubes && this.t % p.tubeEvery === 0) this.tubes.update();
+        if (this.coupled && this.tubes && live && this.t % p.tubeEvery === 0) this.tubes.update();
       }
       this.t++;
       this.version++;
