@@ -258,13 +258,13 @@ Austrocknen des Futters.
 | Meiden | ein Schritt oder Wachstum auf Agar mit Stoff gelingt nur mit Wahrscheinlichkeit 1/(1 + `bitterW` · Stoff · Empfindlichkeit), `bitterW` = 1 | Boisseau 2016 |
 | Aufnahme | auf dem Stoff nähert sich der Gehalt im Körper dem des Agars (Zeitkonstante `uptake` = 6 h); der Gehalt wandert mit dem Plasma | Boussard 2019 |
 | Gewöhnung | Empfindlichkeit = 1/(1 + Gehalt/`habitK`), `habitK` = 0,1; je Stoff getrennt | Boisseau 2016 (stoffspezifisch) |
-| Vergessen | Halbwertszeit `habitForget` = 12 h | Boisseau: Abneigung kehrt nach Tagen zurück |
+| Vergessen | Halbwertszeit `habitForget` = 24 h (bis Phase 6: 12 h; damit sammelte sich über tägliches Training nichts an, siehe 3.8) | Boisseau: Abneigung kehrt nach Tagen zurück |
 | Durchmischen | jedes zusammenhängende Körperstück gleicht seinen Gehalt an (Zeitkonstante `mixTime` = 1,5 h); verschmelzen zwei Stücke, teilen sie ihn | Vogel & Dussutour 2016 |
 
 Versuche **Brücke** und **Brücke +** (389×287): Das Impfstück sitzt in einem Kasten, einziger
 Ausgang ist eine Brücke von 12 mm × 3 mm mit Chinin. Futter erreicht nach: ohne Stoff 2,1 h,
-ungewöhnt 4,1 h, an Chinin gewöhnt (Gehalt 0,5) 2,2 h, an Chinin gewöhnt vor einer Brücke mit
-Koffein 4,1 h. Nach dem Verschmelzen mit einem gewöhnten Stück hat ein ungewöhntes nach 3 h
+ungewöhnt 3,3 h, an Chinin gewöhnt (Gehalt 0,5) 2,2 h, an Chinin gewöhnt vor einer Brücke mit
+Koffein 3,3 h (bis Phase 6 mit `habitForget` = 12 h: 4,1 h ungewöhnt). Nach dem Verschmelzen mit einem gewöhnten Stück hat ein ungewöhntes nach 3 h
 etwa drei Viertel, nach 6 h fast den ganzen Gehalt.
 
 Offen: das tägliche Training über mehrere Tage als eigenes Szenario (rechnet lange), Salz als
@@ -332,7 +332,7 @@ Laborpanel „Messwerte“ (`metrics.js`, etwa einmal pro Sekunde neu berechnet)
 | Biomasse | Zellen des Körpers plus Massevorrat |
 | Front | Zuwachs des Radius eines Kreises mit der erkundeten Fläche, über 20 min Simulationszeit (mm/h) |
 | Verbunden | Futterquellen im größten zusammenhängenden Stück des Röhrennetzes |
-| Netzlänge | Länge der starken Röhren (D·γ ≥ 0,2), parallele Stränge einfach gezählt (mm) |
+| Netzlänge | Länge der starken Röhren (D·γ ≥ 0,2 in den Röhrenmodellen, ≥ 0,05 beim Plasmodium), parallele Stränge einfach gezählt (mm) |
 | Kosten | Länge dieses Netzstücks / Länge des minimalen Spannbaums (MST) der verbundenen Quellen (1.11) |
 | Umweg | mittlerer Weg zwischen zwei Quellen im Netz / derselbe Weg entlang des MST: unter 1 heißt kürzere Wege als im Baum |
 | Ausfallsicherheit | Anteil der Netzlänge, die nicht auf einer Brücke liegt (Tarjan): 0 % für einen Baum, 100 % für einen Ring |
@@ -343,31 +343,40 @@ Wie gemessen wird:
   Schwerpunkt seiner Röhrenknoten.
 - Zwei Nachbarblöcke, deren Schwerpunkte näher als ein halber Block beieinander liegen,
   verschmelzen. Sonst würde eine dicke Röhre auf einer Blockgrenze als Leiter doppelt zählen.
+- Jede Futterquelle wird ein einziger Knoten: alle Blöcke mit Röhren, die ihre Knoten oder
+  deren Nachbarn berühren, verschmelzen. In großen Futterquellen bleiben die Röhren innen
+  schwach. Adern, die an verschiedenen Stellen ihres Randes enden, treffen sich trotzdem.
 - Erst dann werden Längen, Wege und Brücken gemessen. Ohne diese Vergröberung zählen dicke
   Röhren, die mehrere Gitterreihen breit sind, als viele Schleifen.
+- Die Schwelle für „starke Röhre“ hängt vom Modell ab:
+  - Die Röhrenmodelle starten mit einem vollen Gitter, dessen blasse Reste nicht zählen
+    sollen: D·γ ≥ 0,2.
+  - Das Plasmodium baut seine Röhren aus dem Nichts, und seine dünneren Adern tragen sichtbar
+    Plasma: D·γ ≥ 0,05.
 
 Test an Hand-Netzen:
 
 | Netz | Kosten | Umweg | Ausfallsicherheit |
 |---|---|---|---|
-| gerade Röhre | 0,99 | – | 0 |
-| Ring durch drei Quellen | 1,51 | 0,72 | 1,00 |
-| Baum | 1,00 | – | 0 |
+| gerade Röhre | 0,93 | – | 0 |
+| Ring durch drei Quellen | 1,46 | 0,73 | 1,00 |
+| Baum | 0,96 | – | 0 |
 
-Sollwerte: Ring 1,5 und 0,75.
+Sollwerte: Ring 1,5 und 0,75. Werte etwas unter 1 entstehen, weil eine Röhre am Rand der
+Futterquelle endet, der Spannbaum aber von Mitte zu Mitte misst.
 
 Messläufe:
 
 - **Tokio** (Röhren, 584×430, 5000 Schritte; ohne Zufall, darum für jeden Seed gleich):
   - 27/27 Städte verbunden;
-  - Kosten 2,23, Umweg 0,60, Ausfallsicherheit 89 %.
+  - Kosten 1,94, Umweg 0,61, Ausfallsicherheit 87 %.
 - **Petrischale** (389×287, 12 000 Schritte ≈ 14 h, Seeds 1–3):
 
   | Seed | verbunden | Kosten | Umweg | Ausfallsicherheit |
   |---|---|---|---|---|
-  | 1 | 3/6 | 2,20 | 1,51 | 20 % |
-  | 2 | 3/5 | 1,50 | 1,28 | 22 % |
-  | 3 | 3/4 | 5,25 | 1,12 | 70 % |
+  | 1 | 4/6 | 2,40 | 1,71 | 49 % |
+  | 2 | 3/5 | 1,67 | 1,23 | 46 % |
+  | 3 | 4/4 | 3,68 | 1,15 | 68 % |
 
   - Die Zahl der Quellen sinkt, weil aufgefressenes Futter verschwindet.
   - Die Werte streuen stark. Bei Seed 3 hängen drei nahe Quellen an einem großen Ring, der
@@ -387,9 +396,30 @@ Neues Versuchs-Szenario **Licht** und Kontrolle **Licht −** nach Nakagaki et a
 - Aufbau: eine beleuchtete Scheibe auf der geraden Verbindung zweier Futterquellen, etwas aus
   der Mitte gerückt.
 - Test (389×287, Seed 1, 1500 Schritte):
-  - ohne Licht Kosten 0,93; 39 % der starken Röhren liegen in der (dunklen) Scheibe;
-  - mit Licht Kosten 1,35; keine starke Röhre in der Scheibe, das Netz geht oben herum.
+  - ohne Licht ist der Weg zwischen den Quellen 0,91 × MST lang; 39 % der starken Röhren
+    liegen in der (dunklen) Scheibe;
+  - mit Licht ist er 1,01 × MST lang; keine starke Röhre liegt in der Scheibe, das Netz geht
+    oben herum;
+  - die Kosten taugen hier nicht als Maß: im Dunkeln bleiben oft zwei parallele Stränge, und
+    über die Futterquellen geschlossen zählen sie als Ring.
 - Abweichungen und die übrigen Versuche: [EXPERIMENTS.md](EXPERIMENTS.md).
+
+Weitere Versuche aus der offenen Liste (Einzelheiten in EXPERIMENTS.md):
+
+- **Lichtgrenze** (Nakagaki 2007, Hauptversuch). Die untere Hälfte ist beleuchtet. Bei
+  Lichtwirkung 0 / 0,2 / 1 quert die Röhre die Grenze bei 50 / 59 / 79 % der Breite, und der
+  Weg im Licht schrumpft auf 100 / 81 / 57 %. Das ist als Test abgesichert. Neuer Regler
+  „Lichtwirkung“ (`lightDecay`).
+- **Gedächtnis** (Kramar & Alim 2021). Das Szenario startet mit einem fertigen Netz; ein Reiz
+  liegt von 1 h bis 2 h. Solange er liegt, wachsen die Adern um ihn (3,9 % gegen 1,4 % des
+  Röhrenvolumens nach 30 min, Test). 30 min nach dem Entfernen ist die Spur weg:
+  **Gedächtnis weiterhin nicht erreicht.**
+- **Gewöhnung über Tage** (Boisseau 2016, `tools/training.js`):
+  - Das Training wirkt bei 4 von 6 Seeds, die Erholung nach 2 Tagen Pause nur teilweise.
+  - Dafür ist `habitForget` jetzt 24 h statt 12 h; mit 12 h sammelte sich von Tag zu Tag
+    nichts an.
+- **CSV:** Der Export unter Abb. 3 enthält alle Messwerte zu jedem Abtastpunkt. Szenarien
+  können jetzt Aktionen zeitlich planen (`sim.schedule`).
 
 ## 4. Quellen (Links)
 

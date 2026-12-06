@@ -80,7 +80,7 @@
     bitterW: 1,        // aversion of a naive plasmodium to agar with the substance (per step onto it)
     habitK: 0.1,       // inner level (share of the agar concentration) that halves the aversion
     uptake: 6,         // hours for the inner level to approach the agar concentration on contact
-    habitForget: 12,   // half-life (h) of the absorbed substance: the aversion comes back
+    habitForget: 24,   // half-life (h) of the absorbed substance: the aversion comes back (12 h is too short for daily training, tools/training.js)
     mixTime: 1.5,      // hours for the cytoplasm to mix within one connected body
     // environment (plasmodium): see SCIENCE.md 1.10 and 3.4
     temp: 22,          // °C; activity doubles about every 7.5 °C (pulse period >10 min at 1 °C, 1–2 min at 22 °C)
@@ -130,6 +130,7 @@
   class Sim {
     constructor(W, H) {
       this.W = W; this.H = H;
+      this.events = [];
       const N = W * H;
       this.trail = new Float32Array(N);
       this.chem = new Float32Array(N);
@@ -310,6 +311,7 @@
       for (const b of this.bitter) b.fill(0);
       this.bitterAny = false; this.bitterVersion++;
       this.t = 0; this.sourcesDirty = true; this.version++; this.mapVersion++; this.wallVersion++;
+      this.events = [];   // scheduled scenario actions: {at: simulated seconds, fn(sim)}
       if (this.tubes) {
         // tube mode starts like Tero's experiment: the whole dish covered by a lattice
         if (this.model === 'tubes') this.tubes.resetLattice(); else this.tubes.clear();
@@ -934,8 +936,12 @@
       for (let i = 0; i < this.n; i++) { const l = 1 / Math.hypot(dx[i], dy[i]); dx[i] *= l; dy[i] *= l; }
     }
 
+    // a scenario can schedule actions, e.g. put a stimulus down after 1 h and take it away later
+    schedule(atSec, fn) { this.events.push({ at: atSec, fn }); this.events.sort((a, b) => a.at - b.at); }
+
     step() {
       const p = this.p, tubesOnly = this.model === 'tubes' && this.tubes;
+      while (this.events && this.events.length && this.events[0].at <= this.seconds) this.events.shift().fn(this);
       // The chemical field changes slowly: update it every other step. Emitting and
       // decaying at the same half rate keeps its spatial range and strength unchanged.
       if ((this.t & 1) === 0) {

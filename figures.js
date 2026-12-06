@@ -57,10 +57,19 @@
     const calibrated = () => model === 'plasmodium';
     const xOf = (s) => calibrated() ? s.sec / 3600 : s.t;
 
+    const tracker = global.PhysarumMetrics ? global.PhysarumMetrics.tracker(1200) : null;
     function sample() {
       const tb = sim.tubes && sim.model !== 'agents' ? sim.tubes : null;
-      const M = global.PhysarumMetrics && sim.model === 'plasmodium' ? global.PhysarumMetrics.network(sim) : {};
+      // all laboratory measurements (metrics.js) go into the CSV; the chart shows a few
+      const M = tracker ? tracker.update(sim) : {};
+      const fin = (v, d) => Number.isFinite(v) ? +v.toFixed(d) : '';
+      const net = M.connected >= 2;
       samples.push({
+        m: {
+          area: fin(M.area, 1), explored: fin(M.explored, 1), biomass: fin(M.biomass, 0), speed: fin(M.speed, 2),
+          connected: M.connected || 0, sources: M.sources || 0, length: fin(M.length, 1),
+          cost: net ? fin(M.cost, 3) : '', detour: net ? fin(M.detour, 3) : '', tolerance: net ? fin(M.tolerance, 3) : '',
+        },
         length: Math.round(M.length || 0),
         tolerance: M.connected >= 2 && Number.isFinite(M.tolerance) ? Math.round(M.tolerance * 100) : 0,
         t: sim.t, sec: sim.seconds,
@@ -97,6 +106,7 @@
 
     function reset() {
       samples = []; every = 25; nextSample = 0; hover = -1;
+      if (tracker) tracker.reset();
       shots = []; recording = false;
       dirty = true; renderSeries(); renderCaption();
     }
@@ -249,8 +259,11 @@
     tableBox.addEventListener('toggle', () => { if (tableBox.open) renderTable(); });
     chartEl.querySelector('.csv').addEventListener('click', () => {
       const ks = keys();
-      const head = ['schritt', 'sekunden', ...ks].join(',');
-      const body = samples.map((s) => [s.t, s.sec.toFixed(1), ...ks.map((k) => k === 'sources' ? s.sources : Math.round(s[k]))].join(','));
+      // the chart's quantities, then every laboratory measurement (column names in content.js)
+      const mk = Object.keys(F.csvMeasures);
+      const head = ['schritt', 'sekunden', ...ks, ...mk.map((k) => F.csvMeasures[k])].join(',');
+      const body = samples.map((s) => [s.t, s.sec.toFixed(1), ...ks.map((k) => k === 'sources' ? s.sources : Math.round(s[k])),
+        ...mk.map((k) => s.m ? s.m[k] : '')].join(','));
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([head + '\n' + body.join('\n')], { type: 'text/csv' }));
       a.download = 'physarum-messwerte.csv';

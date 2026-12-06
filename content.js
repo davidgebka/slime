@@ -73,6 +73,7 @@
         { k: 'gamma', label: 'Abbau', symbol: 'γ', min: 0.2, max: 3, step: 0.05, digits: 3 },
         { k: 'flow', label: 'Fluss', symbol: 'I₀', min: 0.2, max: 5, step: 0.1, digits: 3 },
         { k: 'tdt', label: 'Röhren-Tempo', min: 0.02, max: 0.5, step: 0.01, digits: 3 },
+        { k: 'lightDecay', label: 'Lichtwirkung', min: 0, max: 4, step: 0.05, digits: 2 },
         { k: 'tubeW', label: 'Kopplung Lenkung', min: 0, max: 60, step: 1, digits: 3, only: 'coupled' },
         { k: 'tubeFeed', label: 'Kopplung Versorgung', min: 0, max: 2, step: 0.05, digits: 3, only: 'coupled' },
         { k: 'dBase', label: 'Plasmaschicht', min: 0.01, max: 0.5, step: 0.01, digits: 3, only: 'coupled' },
@@ -148,6 +149,9 @@
       'bridge-trained': { note: 'Boisseau 2016 · derselbe Aufbau, aber der Pilz ist an Chinin gewöhnt · er überquert die Brücke früher' },
       'trap-coated': { note: 'Reid 2012 · dieselbe Falle auf schleimbeschichtetem Agar: das Gedächtnis ist überdeckt, der Pilz irrt länger umher' },
       risk: { note: 'Nakagaki 2007 · Licht über dem direkten Weg schwächt die Röhren · das Netz nimmt den längeren, dunklen Weg' },
+      refraction: { note: 'Nakagaki 2007 · die untere Hälfte ist beleuchtet · die Röhre knickt an der Grenze und läuft im Licht kürzer · Regler „Lichtwirkung“ bei den Röhren' },
+      memory: { note: 'Kramar & Alim 2021 · fertiges Adernetz · nach 1 h landet ein Futterreiz auf einer Ader, nach 2 h wird er entfernt · bleibt eine Spur im Netz?' },
+      'memory-control': { note: 'Kontrolle · dasselbe Netz ohne Reiz' },
       'risk-dark': { note: 'Kontrolle ohne Licht · das Netz zieht sich auf die gerade Verbindung zurück' },
       empty: { note: 'Leere Schale · baue selbst' },
     },
@@ -258,6 +262,24 @@
           abstract: 'Nakagaki et al. beleuchteten einen Teil eines Agarfeldes, auf dem ein Plasmodium zwei Futterquellen verband. Licht schadet dem Plasmodium; die verbindende Röhre verlief im Licht kürzer, als es der gerade Weg verlangt hätte, und umso kürzer, je heller das Licht war. Das Netz fand den Weg, der das Risiko entlang der Strecke klein hält, auf Kosten eines längeren Weges.[[nakagaki2007]] Hier liegt eine beleuchtete Scheibe auf der geraden Verbindung, etwas aus der Mitte gerückt; im Licht zerfallen die Röhren schneller.[[tero2007]] Die Messwerte zeigen, wie viel länger als der gerade Weg das Netz wird.',
           caption: 'Ein Röhrennetz weicht dem Licht aus',
         },
+        refraction: {
+          subject: 'Biophysik',
+          title: 'Eine Röhre wird an der Lichtgrenze gebrochen',
+          abstract: 'Im Versuch von Nakagaki et al. war ein Teil des Feldes beleuchtet, eine Futterquelle lag im Dunkeln, die andere im Licht. Die verbindende Röhre knickte an der Grenze wie ein Lichtstrahl beim Übergang in ein anderes Medium: sie lief im Dunkeln länger und im Licht kürzer, je heller, desto deutlicher.[[nakagaki2007]] Hier ist die untere Hälfte beleuchtet; der Regler „Lichtwirkung“ stellt ein, wie schnell Röhren im Licht zerfallen.[[tero2007]]',
+          caption: 'Ein Röhrennetz an einer Lichtgrenze',
+        },
+        memory: {
+          subject: 'Biophysik',
+          title: 'Gedächtnis in der Architektur des Adernetzes',
+          abstract: 'Kramar und Alim setzten einen Futterreiz auf ein Adernetz von *Physarum*. Ein Signalstoff breitete sich mit dem Plasmastrom aus und weitete die Adern nahe dem Reiz, die übrigen wurden dünner; die Umgestaltung blieb im Netz erhalten, auch als der Reiz verbraucht war.[[kramar2021]] Hier startet die Simulation mit einem fertigen Netz zwischen sieben Futterquellen. Nach 1 h kommt ein Futterreiz auf eine Ader, nach 2 h wird er wieder entfernt; die Kontrolle bekommt keinen.',
+          caption: 'Ein fertiges Adernetz mit einem Futterreiz',
+        },
+        'memory-control': {
+          subject: 'Biophysik',
+          title: 'Kontrolle: ein fertiges Adernetz ohne Reiz',
+          abstract: 'Dasselbe Netz zwischen sieben Futterquellen wie im Gedächtnis-Versuch, aber ohne Futterreiz.[[kramar2021]]',
+          caption: 'Ein fertiges Adernetz ohne Reiz',
+        },
         'risk-dark': {
           subject: 'Biophysik',
           title: 'Kontrolle: zwei Futterquellen im Dunkeln',
@@ -343,6 +365,12 @@
         short: { body: 'Zellkörper', agents: 'Agenten', sources: 'Quellen', reserve: 'Vorrat', diet: 'Eiweiß', habit: 'Gewöhnung', activity: 'Aktivität', signal: 'Signal', length: 'Netzlänge', tolerance: 'Ausfallsich.' },
         axis: { hours: 'Zeit (h)', steps: 'Schritte' },
         table: 'Daten als Tabelle', csv: 'CSV herunterladen', time: 'Zeit', step: 'Schritt',
+        // extra CSV columns: the laboratory measurements (metrics.js); empty where not defined
+        csvMeasures: {
+          area: 'flaeche_mm2', explored: 'erkundet_mm2', biomass: 'biomasse_zellen', speed: 'front_mm_pro_h',
+          connected: 'quellen_verbunden', sources: 'quellen', length: 'netzlaenge_mm',
+          cost: 'kosten_x_mst', detour: 'umweg_x_mst', tolerance: 'ausfallsicherheit',
+        },
       },
       scale: { calibrated: 'Maßstabsbalken: {len}.', none: 'Ohne physikalischen Maßstab; Zeit in Simulationsschritten.' },
       tables: {

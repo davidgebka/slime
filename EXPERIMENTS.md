@@ -136,14 +136,43 @@ SCIENCE.md 3.8:
   - „+“: der Pilz trägt schon Chinin in sich (Gehalt 0,5) und ist daran gewöhnt.
 - **Ergebnis** (Test, 389×287): Futter erreicht nach
   - 2,1 h ohne Stoff;
-  - 4,1 h ungewöhnt;
+  - 3,3 h ungewöhnt;
   - 2,2 h gewöhnt;
-  - 4,1 h, wenn an Chinin gewöhnt und die Brücke Koffein trägt: die Gewöhnung gilt für einen
+  - 3,3 h, wenn an Chinin gewöhnt und die Brücke Koffein trägt: die Gewöhnung gilt für einen
     Stoff.
   - Verschmilzt ein ungewöhntes Stück mit einem gewöhnten, hat es nach 6 h fast den ganzen
     Gehalt (Vogel & Dussutour 2016).
-- **Abweichungen.** Das Training über Tage ist nicht als Szenario da. „Brücke +“ startet
-  gleich gewöhnt.
+- **Training über Tage** (`tools/training.js`, 389×287, Seeds 1–6):
+  - Protokoll:
+    - jeden Tag 8 h in der Anordnung mit der Chinin-Brücke;
+    - in den übrigen 16 h verliert der Pilz den aufgenommenen Stoff mit seiner Halbwertszeit
+      (`habitForget` = 24 h);
+    - nach 6 Trainingstagen folgen 2 Tage Pause, dann ein Test auf der Brücke.
+  - Stunden bis zum Futter:
+
+    | Seed | ohne Stoff | Tag 1 | Tag 2 | Tag 3 | Tag 4 | Tag 5 | Tag 6 | nach 2 Tagen Pause |
+    |---|---|---|---|---|---|---|---|---|
+    | 1 | 2,1 | 3,3 | 2,7 | 2,2 | 2,3 | 2,3 | 2,3 | 2,9 |
+    | 2 | 1,6 | 5,9 | 4,5 | 4,0 | 5,2 | 3,9 | 3,5 | 6,1 |
+    | 3 | 1,9 | 3,9 | 2,9 | > 12 | 9,4 | 4,7 | 10,5 | 3,9 |
+    | 4 | 1,9 | 6,4 | 2,8 | 3,0 | 2,7 | 2,9 | 3,1 | 3,1 |
+    | 5 | 2,4 | > 12 | 9,0 | > 12 | 3,4 | > 12 | 6,0 | 6,6 |
+    | 6 | 1,9 | 3,0 | 2,7 | 2,3 | 2,2 | 3,6 | 2,1 | 2,4 |
+
+  - Der Gehalt im Körper steigt in etwa 4 Tagen auf einen Gleichstand von etwa 0,25 zu
+    Tagesbeginn. Nach 2 Tagen Pause sind etwa 0,06 übrig.
+  - Bei 4 von 6 Seeds (1, 2, 4, 6) wird der Pilz von Tag 1 bis Tag 6 deutlich schneller,
+    fast so schnell wie ohne Stoff. Bei Seed 3 und 5 findet er die Brücke an manchen Tagen
+    gar nicht. Diese Streuung hat schon der ungewöhnte Pilz.
+  - Nach der Pause wird er bei Seed 1, 2 und 6 wieder langsamer, bei Seed 4 nicht.
+- **Abweichungen.**
+  - Die Rückkehr der Abneigung nach der Pause ist schwächer als bei Boisseau: dort kehrt sie
+    ganz zurück, hier nur teilweise.
+  - Mit der früheren Halbwertszeit von 12 h sammelte sich über die Tage nichts an. Bei 24 h
+    sammelt sich genug an, aber nach 2 Tagen bleibt mehr übrig. Beides passt nicht zugleich
+    zu einer einzigen Halbwertszeit; im Original wirkt das Vergessen offenbar anders als ein
+    einfacher Zerfall.
+  - Das Training ist ein Skript, kein Szenario im Panel. „Brücke +“ startet gleich gewöhnt.
 
 ## Kälterhythmus
 
@@ -179,8 +208,9 @@ SCIENCE.md 3.8:
     12 % nach unten verschoben; so ist der Weg oben herum kürzer als unten herum.
   - Im Licht zerfallen Röhren schneller (`lightDecay` = 1 in diesem Szenario).
   - „−“: derselbe Aufbau ohne Licht.
-- **Ergebnis** (Test, 389×287, Seed 1, 1500 Schritte): ohne Licht Kosten 0,93, davon 39 % der
-  starken Röhren in der Scheibe; mit Licht Kosten 1,35 und 0 % in der Scheibe.
+- **Ergebnis** (Test, 389×287, Seed 1, 1500 Schritte): Weg zwischen den Quellen ohne
+  Licht 0,91 × MST, 39 % der starken Röhren in der Scheibe; mit Licht 1,01 × MST und 0 % in
+  der Scheibe.
   - Ohne Licht zieht sich das Netz auf die gerade Verbindung zurück.
   - Mit Licht läuft keine starke Röhre durch die Scheibe. Das Netz nimmt den kürzeren der
     beiden dunklen Umwege oben herum und ist dabei länger als der Spannbaum.
@@ -193,3 +223,63 @@ SCIENCE.md 3.8:
     reicht über den Duft-Hof weit über die Scheibe hinaus.
   - Die Helligkeit lässt sich nicht stufenlos stellen. Sie entspricht dem „starken Licht“ des
     Originals.
+
+## Lichtgrenze
+
+- **Vorbild.** Der Hauptversuch von Nakagaki et al. 2007 (*Phys. Rev. Lett.* 99:068104):
+  - ein Teil des Feldes ist beleuchtet, eine Futterquelle liegt im Dunkeln, die andere im
+    Licht;
+  - die Röhre knickt an der Grenze wie ein Lichtstrahl: sie läuft im Dunkeln länger und im
+    Licht kürzer;
+  - je heller das Licht, desto weiter wandert der Knick und desto kürzer wird der Weg im Licht.
+- **Aufbau.**
+  - Modell Röhren.
+  - Die untere Hälfte ist beleuchtet.
+  - Eine Futterquelle oben links im Dunkeln, eine unten rechts im Licht.
+  - Der Regler **Lichtwirkung** (Abschnitt Röhren) stellt ein, wie schnell Röhren im Licht
+    zerfallen. Er entspricht der Helligkeit; das Szenario startet mit 1.
+- **Ergebnis** (Test, 389×287, Seed 1, 1500 Schritte), bei Lichtwirkung 0 / 0,2 / 1:
+  - Die Röhre quert die Grenze bei 50 % / 59 % / 79 % der Breite. Die gerade Linie quert
+    bei 50 %.
+  - Der Weg im Licht ist 100 % / 81 % / 57 % so lang wie auf der geraden Linie.
+  - Bei 260×192 ergeben sich dieselben Werte.
+- **Abweichungen.**
+  - Die Lichtwirkung ist keine gemessene Helligkeit. Ein Brechungsgesetz mit dem Verhältnis
+    der Risiken habe ich nicht nachgerechnet; gezeigt ist die Richtung des Effekts und dass er
+    mit der Helligkeit wächst.
+  - Bei Lichtwirkung 1 liegen die Röhren im Licht unter der Schwelle der Netzmaße (D·γ < 0,2).
+    Sie sind im Bild zu sehen, das Panel zählt die Quellen aber als nicht verbunden.
+
+## Gedächtnis und Gedächtnis −
+
+- **Vorbild.** Kramar & Alim 2021 (*PNAS* 118:e2007815118):
+  - ein Futterreiz auf einem Adernetz setzt einen Signalstoff frei;
+  - der Stoff wandert mit dem Plasmastrom und weitet die Adern in seiner Nähe, die übrigen
+    werden dünner;
+  - die neue Verteilung der Aderdicken bleibt, auch als der Reiz verbraucht ist: das Netz
+    speichert, wo das Futter lag.
+- **Aufbau.**
+  - Modell Plasmodium. Die Simulation startet mit einem fertigen Netz:
+    - sieben Futterquellen, sechs auf einem Ring und eine in der Mitte;
+    - Adern entlang des Rings und drei Speichen;
+    - die Adern tragen schon kräftige Röhren und liegen auf Schleim.
+  - Nach 1 h landet ein Futterreiz auf der kräftigsten Ader nahe der Mitte zwischen zwei
+    Ringquellen. Nach 2 h wird er entfernt.
+  - „−“: dasselbe Netz ohne Reiz. Gemessen wird an derselben Stelle.
+- **Ergebnis** (389×287, Seeds 1 und 2): Anteil des Röhrenvolumens im Umkreis von 20 Zellen
+  um den Reiz, mit / ohne Reiz.
+
+  | Seed | 1 h (vorher) | 1,5 h | 2 h | 2,5 h | 3 h | 4 h | 6 h |
+  |---|---|---|---|---|---|---|---|
+  | 1 | 0,5 % | 3,9 / 1,4 % | 3,7 / 0,1 % | 0,1 / 0 % | 0,5 / 0 % | 0,2 / 0 % | 0,1 / 1,0 % |
+  | 2 | 0,5 % | 2,9 / 0,4 % | 2,5 / 0 % | 0,1 / 0 % | 0,8 / 0 % | 0 / 0 % | 0 / 0 % |
+
+  - Solange der Reiz liegt, wachsen die Adern um ihn deutlich, das ist als Test abgesichert.
+  - 30 min nach dem Entfernen ist die Spur weg.
+- **Abweichungen.**
+  - **Das Gedächtnis ist nicht erreicht**, wie schon in Phase 4 (SCIENCE.md 3.7).
+  - Das fertige Netz bleibt nicht ruhig: Der Körper wächst und wandert, und die Adern
+    passen sich in etwa einer Minute dem Fluss an. Nach einer halben Stunde liegen die Adern
+    schon anders als am Start.
+  - Ein dauerhaftes Gedächtnis bräuchte Adern, die nach dem Ausdünnen endgültig verschwinden
+    und den Körper dort zurückziehen. Das ist offen.

@@ -596,10 +596,48 @@ test('lab: under light the tube network takes the dark detour (minimum-risk path
     return { ...Metrics.network(s), lit: lit / n };
   };
   const dark = run('risk-dark'), light = run('risk');
-  assert(dark.connected === 2 && dark.cost < 1.1 && dark.lit > 0.1, `control should run straight through the (dark) disc: ${JSON.stringify(dark)}`);
-  assert(light.connected === 2 && light.lit < 0.02 && light.cost > 1.15, `under light the path should avoid the disc and be longer: ${JSON.stringify(light)}`);
+  // the path between the sources (Umweg): straight in the dark, longer around the light
+  assert(dark.connected === 2 && dark.detour < 1.1 && dark.lit > 0.1, `control should run straight through the (dark) disc: ${JSON.stringify(dark)}`);
+  assert(light.connected === 2 && light.lit < 0.02 && light.detour > 1.05 * dark.detour, `under light the path should avoid the disc and be longer: ${JSON.stringify(light)}`);
   const f = (v) => v.toFixed(2);
-  return `control cost ${f(dark.cost)}, ${Math.round(dark.lit * 100)} % in the disc; light cost ${f(light.cost)}, ${Math.round(light.lit * 100)} % in the disc`;
+  return `path between the sources ${f(dark.detour)} × MST without light, ${Math.round(dark.lit * 100)} % of the tubes in the disc; with light ${f(light.detour)} × MST, ${Math.round(light.lit * 100)} % in the disc`;
+});
+
+// Nakagaki et al. 2007: lower half lit, one food in the dark, one in the light. The tube
+// crosses the boundary nearer the lit food than the straight line, the more so in brighter light
+test('lab: at a light boundary the tube bends and runs shorter in the light, more so when brighter', () => {
+  const cross = (ld) => {
+    const s = new Sim(389, 287);
+    applyScenario(s, SCENARIOS.find((x) => x.id === 'refraction'), 1);
+    s.p.lightDecay = ld;
+    for (let i = 0; i < 1500; i++) s.step();
+    const tb = s.tubes;
+    let x = 0, n = 0;
+    for (const d of ['E', 'S', 'SE', 'SW']) for (let j = tb.O; j < tb.O + tb.G; j++)
+      if (tb.open[d][j] && tb.D[d][j] * s.p.gamma >= 0.05 && Math.abs(tb.cy[j] - s.H / 2) < 3) { x += tb.cx[j]; n++; }
+    assert(n > 0, `no tube crosses the boundary at light ${ld}`);
+    // length in the light, if the tube runs straight from the crossing to the lit food
+    const xB = s.W / 2 + Math.min(s.W * 0.3, s.H * 0.55), yB = s.H / 2 + s.H * 0.28;
+    return { x: x / n / s.W, lit: Math.hypot(xB - x / n, yB - s.H / 2) / Math.hypot(xB - s.W / 2, yB - s.H / 2) };
+  };
+  const dark = cross(0), dim = cross(0.2), bright = cross(1);
+  assert(Math.abs(dark.x - 0.5) < 0.03, `without light the tube should cross in the middle: ${dark.x.toFixed(3)}`);
+  assert(dim.x > dark.x + 0.04 && bright.x > dim.x + 0.04, `the crossing should move towards the lit food with brighter light: ${[dark, dim, bright].map((c) => c.x.toFixed(3))}`);
+  return `crossing at ${[dark, dim, bright].map((c) => c.x.toFixed(2)).join(' → ')} of the width; length in the light ${[dark, dim, bright].map((c) => Math.round(c.lit * 100) + ' %').join(' → ')}`;
+});
+
+// Kramar & Alim 2021, scenario "Gedächtnis": a grown network, a food stimulus from 1 h to 2 h.
+// While it lies there the veins around it grow (the trace after its removal is not reached,
+// see SCIENCE.md 3.8)
+test('memory scenario: a stimulus on a grown network thickens the veins around it while it lies there', () => {
+  const run = (id) => {
+    const s = scenario(id, 1, 389, 287);
+    while (s.seconds < 1.75 * 3600) s.step();
+    return s.tubes.shareD(s.memoryStim[0], s.memoryStim[1], 20);
+  };
+  const on = run('memory'), off = run('memory-control');
+  assert(on > 2 * off + 0.01, `tube volume near the stimulus ${(on * 100).toFixed(1)} % vs ${(off * 100).toFixed(1)} % without`);
+  return `tube volume near the stimulus after 45 min: ${(on * 100).toFixed(1)} % vs ${(off * 100).toFixed(1)} % without`;
 });
 
 console.log(failed ? `\n${failed} test(s) failed` : '\nall tests passed');

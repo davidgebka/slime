@@ -15,7 +15,8 @@
   'use strict';
 
   const DIRS = ['E', 'S', 'SE', 'SW'];
-  const STRONG = 0.2;   // a tube counts when D·γ exceeds this (it is drawn from 0.03 on)
+  const STRONG = 0.2;       // a tube counts when D·γ exceeds this (it is drawn from 0.03 on)
+  const STRONG_BIO = 0.05;  // the same in the plasmodium model
   const BLOCK_MM = 3;   // tube graph resolution
 
   // ---- small graph helpers -----------------------------------------------
@@ -103,7 +104,10 @@
     // each block stands at the centroid of its nodes on strong tubes: a straight oblique tube
     // then measures straight, not as a staircase of block centres
     const sx = new Float64Array(nb), sy = new Float64Array(nb), sn = new Float64Array(nb);
-    const strong = (D, open, j) => open[j] && D[j] * gamma >= STRONG;
+    // the tube models start from a full lattice whose faint remains must not count; the
+    // plasmodium grows its tubes from nothing, and its thinner veins count from STRONG_BIO
+    const thr = sim.model === 'plasmodium' ? STRONG_BIO : STRONG;
+    const strong = (D, open, j) => open[j] && D[j] * gamma >= thr;
     for (const d of DIRS) {
       const D = tb.D[d], open = tb.open[d], off = tb.off[d];
       for (let j = O; j < O + tb.G; j++) {
@@ -127,6 +131,20 @@
         if (a === b) continue;
         const [ax, ay] = cmm(a), [bx2, by2] = cmm(b);
         if (Math.hypot(ax - bx2, ay - by2) < near) { const ra = find(a), rb = find(b); if (ra !== rb) root[ra] = rb; }
+      }
+    }
+    // a food source is one node: every block with tubes that its nodes or their neighbours
+    // lie in merges into one. Inside a large food source the tubes stay weak, and veins that
+    // end at different points of its edge still meet there
+    const NBR = [0, 1, -1, GW, -GW, GW + 1, GW - 1, -GW + 1, -GW - 1];
+    for (const g of tb.terminals) {
+      let first = -1;
+      for (const j of g) for (const o of NBR) {
+        const n = j + o;
+        if (n < O || n >= O + tb.G) continue;
+        const b = block(n);
+        if (!sn[b]) continue;
+        if (first < 0) first = find(b); else { const r = find(b); if (r !== find(first)) root[r] = find(first); }
       }
     }
     const gx = new Float64Array(nb), gy = new Float64Array(nb), gn = new Float64Array(nb);
@@ -153,7 +171,8 @@
     for (const l of elen) length += l;
     out.length = length;   // all strong tubes, parallel strands counted once (mm)
 
-    // food sources: blocks they touch and their centres
+    // food sources: the block they were merged into, and their centres
+    const N = nb;
     const terms = tb.terminals.map((g) => {
       const bs = [...new Set(g.map(group))].filter((b) => adj[b].length);
       let x = 0, y = 0;
@@ -166,9 +185,9 @@
     if (reached.length < 2) return out;
 
     // the piece of the network that links the most sources
-    const comp = new Int32Array(nb).fill(-1);
+    const comp = new Int32Array(N).fill(-1);
     let nc = 0;
-    for (let b = 0; b < nb; b++) {
+    for (let b = 0; b < N; b++) {
       if (comp[b] >= 0 || !adj[b].length) continue;
       const st = [b]; comp[b] = nc;
       while (st.length) { const u = st.pop(); for (const [w] of adj[u]) if (comp[w] < 0) { comp[w] = nc; st.push(w); } }
@@ -184,7 +203,7 @@
 
     // length of that piece, measured on the block graph (parallel strands count once)
     let mainLen = 0;
-    for (let b = 0; b < nb; b++) if (comp[b] === main) for (const [w, len] of adj[b]) if (b < w) mainLen += len;
+    for (let b = 0; b < N; b++) if (comp[b] === main) for (const [w, len] of adj[b]) if (b < w) mainLen += len;
 
     // minimum spanning tree of the linked sources (Prim) and path lengths along it
     const T = linked.length, dE = (a, b) => Math.hypot(linked[a].x - linked[b].x, linked[a].y - linked[b].y);
@@ -201,7 +220,7 @@
     }
     let net = 0, viaTree = 0, pairs = 0;
     for (let a = 0; a < T; a++) {
-      const dn = dijkstra(adj, nb, linked[a].blocks);
+      const dn = dijkstra(adj, N, linked[a].blocks);
       const dt = dijkstra(tree, T, [a]);
       for (let b = a + 1; b < T; b++) {
         let m = Infinity;
@@ -213,9 +232,9 @@
     out.detour = viaTree > 0 ? net / viaTree : NaN;
 
     // tolerance: tube length (in the block graph) of the main piece not lying on a bridge
-    const isB = bridges(adj, nb, elen.length);
+    const isB = bridges(adj, N, elen.length);
     let all = 0, safe = 0;
-    for (let b = 0; b < nb; b++) {
+    for (let b = 0; b < N; b++) {
       if (comp[b] !== main) continue;
       for (const [w, len, id] of adj[b]) if (b < w) { all += len; if (!isB[id]) safe += len; }
     }

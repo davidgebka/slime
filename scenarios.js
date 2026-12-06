@@ -3,7 +3,7 @@
 (function (global) {
   'use strict';
   const P = typeof module !== 'undefined' && module.exports ? require('./sim.js') : global.Physarum;
-  const { T_WALL, T_FOOD, T_REPEL, mulberry32 } = P;
+  const { T_EMPTY, T_WALL, T_FOOD, T_REPEL, mulberry32 } = P;
 
   // ---- helpers ------------------------------------------------------------
   // direct map edits, committed once (much faster than thousands of paint calls)
@@ -306,6 +306,77 @@
   }
   const RISK_R = 0.2, RISK_SHIFT = 0.12;
 
+  // Nakagaki et al. 2007, the original setup: the lower half of the field is lit, one food
+  // source lies in the dark, the other in the light. The tube crosses the boundary further
+  // towards the lit source than the straight line does, so less of it lies in the light:
+  // the brighter, the more so (like a ray of light refracted at the boundary)
+  function buildRefraction(sim, rng) {
+    const W = sim.W, H = sim.H, m = Math.min(W, H), fr = Math.max(3, m * 0.03);
+    const dx = Math.min(W * 0.3, m * 0.55), dy = H * 0.28;
+    disc(sim, W / 2 - dx, H / 2 - dy, fr, T_FOOD);
+    disc(sim, W / 2 + dx, H / 2 + dy, fr, T_FOOD);
+    polygon(sim, [[0, H / 2], [W, H / 2], [W, H], [0, H]], T_REPEL);
+    disc(sim, W / 2 + dx, H / 2 + dy, fr, T_FOOD);   // the food stays food inside the light
+    commit(sim);
+  }
+
+  // Kramar & Alim 2021: memory in the tube diameters. The scenario starts with a grown
+  // network: food on a ring and in the centre, linked by veins along the ring and three
+  // spokes. After 1 h a food stimulus lands on one ring vein; after 2 h it is taken away.
+  // Does the network keep a trace of where the stimulus was? The control gets none.
+  const MEM_STIM_ON = 3600, MEM_STIM_OFF = 7200;
+  function memoryLayout(sim) {
+    const W = sim.W, H = sim.H, cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.34;
+    const pts = [[cx, cy]];
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 - Math.PI / 2; pts.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]); }
+    const links = [[1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 1], [0, 1], [0, 3], [0, 5]];
+    // the stimulus: the middle of the ring vein between food 1 and 2
+    const stim = [(pts[1][0] + pts[2][0]) / 2, (pts[1][1] + pts[2][1]) / 2];
+    return { pts, links, stim };
+  }
+  function buildMemory(withStimulus) {
+    return function (sim, rng) {
+      const { pts, links, stim } = memoryLayout(sim), m = Math.min(sim.W, sim.H);
+      const fr = Math.max(3, m * 0.022), w = Math.max(2, 0.7 / sim.mmPerCell);   // veins ~1.4 mm wide
+      for (const [x, y] of pts) disc(sim, x, y, fr, T_FOOD);
+      commit(sim);
+      // the body: the veins and a cover over each food source
+      const put = (x, y) => { const ci = (y | 0) * sim.W + (x | 0); if (!sim.occ[ci] && sim.type[ci] !== T_WALL) sim.addAgent(x + rng() * 0.5, y + rng() * 0.5, rng() * Math.PI * 2); };
+      for (const [x, y] of pts) sim.forDisc(x, y, fr * 1.6, (a, b) => put(a, b));
+      for (const [a, b] of links) {
+        const [x0, y0] = pts[a], [x1, y1] = pts[b], n = Math.ceil(Math.hypot(x1 - x0, y1 - y0));
+        for (let i = 0; i <= n; i++) sim.forDisc(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, w, (x, y) => put(x, y));
+      }
+      // the veins carry grown tubes, and the body has left slime where it lies
+      const tb = sim.tubes;
+      tb.sync();
+      const v = 1 / sim.p.gamma;
+      for (const d of ['E', 'S', 'SE', 'SW']) {
+        const D = tb.D[d], open = tb.open[d], off = tb.off[d];
+        for (let j = tb.O; j < tb.O + tb.G; j++) {
+          if (!open[j]) continue;
+          const c0 = (tb.cy[j] | 0) * sim.W + (tb.cx[j] | 0), c1 = (tb.cy[j + off] | 0) * sim.W + (tb.cx[j + off] | 0);
+          if (sim.occ[c0] && sim.occ[c1]) D[j] = v;
+        }
+      }
+      tb.splat();
+      for (let i = 0; i < sim.n; i++) sim.mucus[(sim.ay[i] | 0) * sim.W + (sim.ax[i] | 0)] = 1;
+      sim.mucusVersion++;
+      // the network has moved a little by then: the stimulus goes onto the strongest vein near
+      // the planned spot (the control picks the same spot and puts nothing down)
+      sim.memoryStim = stim.slice();
+      const r = Math.max(3, 0.8 / sim.mmPerCell);
+      const paint = (t) => { sim.forDisc(sim.memoryStim[0], sim.memoryStim[1], r, (x, y, ci) => sim.setCell(ci, t)); sim.sourcesDirty = true; sim.mapVersion++; sim.version++; };
+      sim.schedule(MEM_STIM_ON, () => {
+        let best = -1, bv = 0;
+        sim.forDisc(stim[0], stim[1], m * 0.1, (x, y, ci) => { if (sim.occ[ci] && sim.tube[ci] > bv && sim.type[ci] !== T_FOOD) { bv = sim.tube[ci]; best = ci; } });
+        if (best >= 0) sim.memoryStim = [best % sim.W + 0.5, ((best / sim.W) | 0) + 0.5];
+        if (withStimulus) paint(T_FOOD);
+      });
+      if (withStimulus) sim.schedule(MEM_STIM_OFF, () => paint(T_EMPTY));
+    };
+  }
+
   const SCENARIOS = [
     { id: 'dish', name: 'Petrischale', model: 'plasmodium', build: buildDish,
       text: 'pilz in der mitte, futter ringsum · beobachte, wie er das futter findet und vernetzt' },
@@ -333,6 +404,12 @@
       text: 'nakagaki 2007 · licht über dem direkten weg · das netz weicht auf einen längeren, dunklen weg aus' },
     { id: 'risk-dark', name: 'Licht −', model: 'tubes', build: buildRisk(false), params: { tdt: 0.15, lightDecay: 1 },
       text: 'kontrolle ohne licht · das netz zieht sich auf die gerade verbindung zurück' },
+    { id: 'refraction', name: 'Lichtgrenze', model: 'tubes', build: buildRefraction, params: { tdt: 0.15, lightDecay: 1 },
+      text: 'nakagaki 2007 · die untere hälfte ist beleuchtet · die röhre knickt an der grenze und läuft im licht kürzer' },
+    { id: 'memory', name: 'Gedächtnis', model: 'plasmodium', build: buildMemory(true),
+      text: 'kramar & alim 2021 · fertiges adernetz · nach 1 h kommt ein futterreiz auf eine ader, nach 2 h wird er entfernt · bleibt eine spur?' },
+    { id: 'memory-control', name: 'Gedächtnis −', model: 'plasmodium', build: buildMemory(false),
+      text: 'kontrolle · dasselbe netz ohne reiz' },
     { id: 'empty', name: 'Leer', model: null, build: () => {}, text: 'leere schale · baue selbst' },
   ];
 
