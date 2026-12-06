@@ -244,6 +244,52 @@
     };
   }
 
+  // Boisseau et al. 2016: two agar patches joined by a narrow bridge that holds a bitter
+  // substance (k = 0 quinine, 1 caffeine, -1 plain agar). The plasmodium has to cross it to
+  // reach the food; a trained one holds quinine already and crosses sooner.
+  function buildBridge(k, trained) {
+    return function (sim, rng) {
+      const W = sim.W, H = sim.H, cx = W / 2, cy = H / 2;
+      const mm = 1 / sim.mmPerCell;
+      const half = Math.min(W * 0.08, 6 * mm), w = Math.max(5, 1.6 * mm);   // bridge 12 mm long, ~3 mm wide
+      // the start patch: a box whose only exit is the bridge
+      const bh = Math.min(H * 0.3, 12 * mm), bx0 = cx - half - 2 * bh, r = Math.max(1.5, 0.4 * mm);
+      for (const [y0, y1] of [[cy - bh - r, cy - w], [cy + w, cy + bh + r]])
+        polygon(sim, [[cx - half, y0], [cx + half, y0], [cx + half, y1], [cx - half, y1]], T_WALL);
+      barrier(sim, bx0, cy - bh, cx - half, cy - bh, r);
+      barrier(sim, bx0, cy + bh, cx - half, cy + bh, r);
+      barrier(sim, bx0, cy - bh, bx0, cy + bh, r);
+      // the walls are strips on the agar: the scent of the food diffuses underneath
+      for (let y = 0; y < H; y++) for (let x = Math.floor(cx - half); x <= Math.ceil(cx + half); x++) if (x >= 0 && x < W) sim.chemOpen[y * W + x] = 1;
+      if (k >= 0) {
+        for (let y = Math.floor(cy - w); y <= Math.ceil(cy + w); y++)
+          for (let x = Math.floor(cx - half); x <= Math.ceil(cx + half); x++) {
+            const ci = y * W + x;
+            if (x >= 0 && y >= 0 && x < W && y < H && sim.type[ci] !== T_WALL) sim.bitter[k][ci] = 1;
+          }
+        sim.bitterAny = true; sim.bitterVersion++;
+      }
+      disc(sim, cx + half + 8 * mm, cy, Math.max(3, 2.5 * mm), T_FOOD);
+      commit(sim);
+      sim.forDisc(cx - half - bh, cy, Math.max(8, bh * 0.6), (x, y) => { if (rng() < 0.6) sim.addAgent(x + rng(), y + rng(), rng() * Math.PI * 2); });
+      if (trained) sim.habituate(0, 0.5);
+    };
+  }
+
+  // Saigusa et al. 2008: the plasmodium migrates along a narrow agar lane; three cold, dry
+  // spells at 60 min intervals slow it down, and later it slows down by itself when the next
+  // spell would have come
+  function buildLane(sim, rng) {
+    const W = sim.W, H = sim.H, cy = H / 2, mm = 1 / sim.mmPerCell;
+    const w = Math.max(6, 4 * mm), r = Math.max(1.5, 0.4 * mm);   // lane 8 mm wide
+    polygon(sim, [[0, 0], [W, 0], [W, cy - w], [0, cy - w]], T_WALL);
+    polygon(sim, [[0, cy + w], [W, cy + w], [W, H], [0, H]], T_WALL);
+    disc(sim, W - 6 * mm, cy, Math.max(3, 2.5 * mm), T_FOOD);   // far ahead: keeps the direction
+    commit(sim);
+    for (let y = Math.ceil(cy - w + 1); y < cy + w - 1; y++)
+      for (let x = Math.round(3 * mm); x < 15 * mm; x++) if (rng() < 0.6) sim.addAgent(x + rng(), y + rng(), rng() * Math.PI * 2);
+  }
+
   const SCENARIOS = [
     { id: 'dish', name: 'Petrischale', model: 'plasmodium', build: buildDish,
       text: 'pilz in der mitte, futter ringsum · beobachte, wie er das futter findet und vernetzt' },
@@ -261,6 +307,12 @@
       text: 'dussutour 2010 · eiweiß- und zuckerreiches futter abwechselnd · der pilz mischt sich seine kost' },
     { id: 'diet-carb', name: 'Diät −', model: 'plasmodium', build: buildDiet([0.2, 0.2, 0.2, 0.2, 0.2, 0.2]),
       text: 'kontrolle · nur zuckerreiches futter · die kost bleibt einseitig, der pilz wächst schlechter' },
+    { id: 'bridge', name: 'Brücke', model: 'plasmodium', build: buildBridge(0, false),
+      text: 'boisseau 2016 · der weg zum futter führt über eine brücke mit chinin · der pilz zögert lange' },
+    { id: 'bridge-trained', name: 'Brücke +', model: 'plasmodium', build: buildBridge(0, true),
+      text: 'boisseau 2016 · derselbe aufbau, aber der pilz ist an chinin gewöhnt · er überquert die brücke früher' },
+    { id: 'rhythm', name: 'Kälterhythmus', model: 'plasmodium', build: buildLane, params: { coldEvery: 60, coldCount: 3, coldDelay: 1 },
+      text: 'saigusa 2008 · drei kalte, trockene phasen im abstand von 60 min bremsen den pilz · danach bremst er von selbst, wenn die nächste fällig wäre' },
     { id: 'empty', name: 'Leer', model: null, build: () => {}, text: 'leere schale · baue selbst' },
   ];
 

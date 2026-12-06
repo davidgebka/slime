@@ -2,7 +2,7 @@
 
 Interaktive Schleimpilz-Simulation im Browser mit vier Modellen:
 
-- **Plasmodium** – der lebende Organismus: ein Zellkörper mit Massenbilanz, Schleimspur als Gedächtnis, Pumpströmung, zwei Nährstoffen, Temperatur, Luftfeuchte und Licht, Sklerotium und Sporangien, physikalischem Maßstab und Uhr (in Arbeit, siehe [ROADMAP.md](ROADMAP.md))
+- **Plasmodium** – der lebende Organismus: ein Zellkörper mit Massenbilanz, Schleimspur als Gedächtnis, Pumpströmung, zwei Nährstoffen, Gewöhnung an Bitterstoffe, Vorwegnahme periodischer Kälte, Temperatur, Luftfeuchte und Licht, Sklerotium und Sporangien, physikalischem Maßstab und Uhr (in Arbeit, siehe [ROADMAP.md](ROADMAP.md))
 - **Agenten** – Agentenmodell nach Jones 2010, Wachstum/Schrumpfen nach Jones & Adamatzky
 - **Röhren** – adaptives Röhrennetz nach Tero et al. 2007/2010 (Fluss, Kirchhoff, Röhrenanpassung)
 - **Kombi** – Agenten erkunden, Röhren optimieren den Transport und lenken die Agenten zurück
@@ -23,6 +23,9 @@ Biologie und Quellen: [SCIENCE.md](SCIENCE.md) · Stand und Plan: [ROADMAP.md](R
 | **Diät** | Plasmodium | Dussutour et al. 2010: eiweiß- und zuckerreiches Futter im Wechsel; der Körper mischt sich seine Kost |
 | **Diät −** | Plasmodium | Kontrolle: nur zuckerreiches Futter |
 | **U-Falle +** | Plasmodium | dieselbe Falle auf schleimbedecktem Agar: das Gedächtnis ist überdeckt |
+| **Brücke** | Plasmodium | Boisseau et al. 2016: der einzige Weg zum Futter führt über eine Brücke mit Chinin; der ungewöhnte Pilz zögert |
+| **Brücke +** | Plasmodium | derselbe Aufbau mit einem an Chinin gewöhnten Pilz: er überquert die Brücke etwa so schnell wie ohne Bitterstoff |
+| **Kälterhythmus** | Plasmodium | Saigusa et al. 2008: drei Kälteschübe im Abstand von 60 min in einer schmalen Bahn; danach bremst der Pilz von selbst, wenn der nächste fällig wäre |
 | **Leer** | – | leere Schale |
 
 Jedes Szenario wird aus einem **Seed** gebaut, und auch der Lauf ist damit reproduzierbar. Der Seed
@@ -54,7 +57,7 @@ Umschalten mit `P` oder dem Knopf oben. Die Wahl wird gespeichert und steht in d
 ## Bedienung
 | Taste | Funktion |
 |---|---|
-| `1`–`6` | Impfen · Futter · Gift · Abstoßer · Wand · Radierer |
+| `1`–`8` | Impfen · Futter · Gift · Abstoßer · Chinin · Koffein · Wand · Radierer |
 | Rechtsklick | radieren |
 | `[` `]` | Pinselgröße |
 | `Leertaste` | Pause / Start |

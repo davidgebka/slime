@@ -10,12 +10,16 @@ in [TUBES.md](TUBES.md), die Oberfläche in [THEMES.md](THEMES.md).
 | 1 | Maßstab, Uhr, Schleimspur als Gedächtnis, U-Falle | **fertig**, auf `main` |
 | – | Darstellungen „Labor“ und „Artikel“ (Theme-Schicht) | **fertig**, auf `main`, siehe THEMES.md |
 | 2 | Peristaltik, Pendelströmung, verzögerte Aderanpassung, Puls, ein Körper | **fertig**, auf `main` |
-| 3 | zwei Nährstoffe (Protein:Kohlenhydrat), Feuchte/Temperatur, Lebenszyklus, Bitterstoff mit Gewöhnung, Vorwegnahme | **3a Nährstoffe** (SCIENCE.md 3.3) auf `main`; **3b Umwelt und Lebenszyklus** (3.4) auf dem Entwicklungszweig; Bitterstoff und Vorwegnahme offen |
+| 3 | zwei Nährstoffe (Protein:Kohlenhydrat), Feuchte/Temperatur, Lebenszyklus, Bitterstoff mit Gewöhnung, Vorwegnahme | **3a Nährstoffe** (SCIENCE.md 3.3) auf `main`; **3b Umwelt und Lebenszyklus** (3.4) auf `main`; **3c Bitterstoffe und Gewöhnung** (3.5) und **3d Vorwegnahme** (3.6) auf dem Entwicklungszweig: Phase 3 fertig |
 | 4 | Signalstoff, der mit dem Strom wandert, und Gedächtnis in den Röhrendicken | offen |
 | 5+6 | Laborpanel mit Messwerten und Netzkennzahlen, Versuchs-Szenarien, Doku | offen |
 
-Zweige: `main` = Phasen 1, 2 und 3a plus Theme-Schicht (über GitHub Pages online).
-`claude/slime-mold-simulation-oubx0n` = zusätzlich Phase 3b.
+Zweige: `main` = Phasen 1, 2, 3a und 3b plus Theme-Schicht (über GitHub Pages online).
+`claude/slime-mold-simulation-oubx0n` = zusätzlich Phasen 3c und 3d.
+
+Hinweis zu den Tests: `test/run.js` setzt jetzt auch den Zufall von `sim.js` fest
+(`setSeed(12345)`). Vorher liefen die Tests ohne Szenario mit echtem Zufall, und der Test
+„combined“ schlug gelegentlich fehl.
 
 ### Theme-Schicht (auf main)
 
@@ -119,13 +123,11 @@ Die Varianten bleiben als Parameter erhalten (`holds()`, `holdsMove()` in `sim.j
 - Die Falle braucht mit einem Stück Körper bis 33 h; eine Regel, die den Körper beim Zug in
   zwei Richtungen teilt, ohne das Schalennetz zu zerlegen, wäre biologisch interessant.
 
-## Phasen 3–6 (Plan, unverändert aus SCIENCE.md)
+## Phasen 4–6 (Plan)
 
-- **3 – Ernährung, Umwelt, Lebenszyklus**: ein Futterwerkzeug mit Protein-Anteil (bestes
-  Wachstum bei P:C 2:1, Dussutour 2010); Feuchte und Temperatur; bei Hunger und Trockenheit
-  Sklerotium, bei Hunger und Licht Sporangien; Bitterstoff mit Gewöhnung (Boisseau 2016) und
-  Weitergabe durch Verschmelzen (Vogel & Dussutour 2016); Vorwegnahme periodischer Kälte mit
-  einer Oszillatorbank (Saigusa 2008: Effekt bei 60 min, nicht bei 40/80 min).
+Phase 3 ist fertig (SCIENCE.md 3.3–3.6). Noch offen daraus: der Wachstumseinbruch bei sehr
+viel Zucker, Hitzetod, tägliches Gewöhnungstraining über Tage als Szenario.
+
 - **4 – Signal und Gedächtnis**: Ein weichmachender Stoff wird vom Strom mitgenommen (Alim 2017)
   und verdickt die Adern auf dem Weg; die Aderdicken speichern, wo Futter war (Kramar & Alim
   2021).

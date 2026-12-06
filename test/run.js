@@ -15,6 +15,8 @@ const assert = (c, msg) => { if (!c) throw new Error(msg); };
 // deterministic Math.random so failures are reproducible
 let seed = 12345;
 Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+// sim.js keeps its own reference to the random source: seed it too (scenarios reseed it)
+require('../sim.js').setSeed(12345);
 
 function wallWithGap(s, x, gapY0, gapY1) {
   for (let y = 0; y < s.H; y++) if (y < gapY0 || y > gapY1) s.paint('wall', x, y, 3);
@@ -409,6 +411,90 @@ test('life cycle: only light after long hunger makes sporangia, irreversibly (Da
   assert(s.heads.length >= 3 && heads > 0, `${s.heads.length} heads`);
   assert(s.n < 50, `${s.n} cells left of the plasmodium`);
   return `sporangia after ${i} steps of light, ${s.heads.length} heads`;
+});
+
+// ---------------------------------------------------------------- bitter substances
+function bridgeTime(tweak) {
+  const s = scenario('bridge-trained', 1, 389, 287);
+  tweak(s);
+  const fx = []; for (let i = 0; i < s.type.length; i++) if (s.type[i] === T_FOOD) fx.push(i);
+  for (let t = 1; t <= 12000; t++) {
+    s.step();
+    if (t % 50 === 0 && fx.some((c) => s.occ[c] || s.food[c] < 0.99)) return s.seconds / 3600;
+  }
+  return Infinity;
+}
+test('bitter bridge: quinine delays a naive plasmodium, a trained one crosses sooner, only for quinine (Boisseau 2016)', () => {
+  const untrain = (s) => s.inner[0].fill(0);
+  const toCaffeine = (s) => { s.bitter[1].set(s.bitter[0]); s.bitter[0].fill(0); };
+  const plain = bridgeTime((s) => { untrain(s); s.bitter[0].fill(0); s.bitterAny = false; });
+  const naive = bridgeTime(untrain), trained = bridgeTime(() => {}), other = bridgeTime(toCaffeine);
+  const f = (h) => h.toFixed(1) + ' h';
+  assert(naive > 1.4 * plain, `naive ${f(naive)} vs plain agar ${f(plain)}: quinine does not deter`);
+  assert(trained < 0.7 * naive, `trained ${f(trained)} vs naive ${f(naive)}: no habituation`);
+  assert(other > 0.85 * naive, `caffeine after quinine training ${f(other)} vs naive ${f(naive)}: habituation not specific`);
+  return `food reached after: plain ${f(plain)}, quinine naive ${f(naive)}, trained ${f(trained)}, caffeine with quinine training ${f(other)}`;
+});
+
+test('habituation: the absorbed substance spreads into a fused partner and fades with its half-life (Vogel & Dussutour 2016)', () => {
+  const s = new Sim(160, 120);
+  s.setModel('plasmodium');
+  s.paint('seed', 62, 60, 12); s.paint('seed', 98, 60, 12);
+  const W = s.W, mean = (x0, x1) => {
+    let v = 0, n = 0;
+    for (let i = 0; i < s.n; i++) if (s.ax[i] >= x0 && s.ax[i] < x1) { v += s.inner[0][(s.ay[i] | 0) * W + (s.ax[i] | 0)]; n++; }
+    return n ? v / n : 0;
+  };
+  for (let i = 0; i < s.n; i++) if (s.ax[i] < 80) s.inner[0][(s.ay[i] | 0) * W + (s.ax[i] | 0)] = 0.5;
+  s.innerAny = true;
+  s.p.habitForget = 1000;   // first only the mixing
+  const steps = Math.round(6 * 3600 / s.secPerStep);
+  for (let k = 0; k < steps; k++) s.step();
+  const left = mean(0, 75), right = mean(85, 160);
+  assert(right > 0.6 * left && right > 0.1, `partner holds ${right.toFixed(3)} vs ${left.toFixed(3)} after 6 h`);
+  assert(s.inner[1].every((v) => v === 0), 'caffeine appeared from nowhere');
+  // then forgetting: one half-life halves what the body holds
+  s.p.habitForget = 2;
+  const before = mean(0, 160), hl = Math.round(2 * 3600 / s.secPerStep);
+  for (let k = 0; k < hl; k++) s.step();
+  const after = mean(0, 160);
+  assert(Math.abs(after / before - 0.5) < 0.12, `after one half-life ${after.toFixed(3)} of ${before.toFixed(3)}`);
+  return `after 6 h the partner holds ${(right / left * 100).toFixed(0)} %; one half-life leaves ${(after / before * 100).toFixed(0)} %`;
+});
+
+// ---------------------------------------------------------------- anticipation
+// front speed (mm/h) of the plasmodium in the lane, sampled every 5 min of simulated time
+function laneRun(hours, tweak) {
+  const s = scenario('rhythm', 1, 389, 287);
+  if (tweak) tweak(s);
+  const front = () => { const a = Array.from(s.ax.subarray(0, s.n)).sort((x, y) => y - x); return a[Math.min(a.length - 1, 12)] || 0; };
+  const v = [], fac = [];
+  let last = 0, lx = front();
+  while (s.seconds < hours * 3600) {
+    s.step();
+    if (s.seconds - last >= 300) { last = s.seconds; const f = front(); v.push({ h: s.seconds / 3600, v: (f - lx) * s.mmPerCell * 12 }); fac.push({ h: s.seconds / 3600, f: s.expectFactor }); lx = f; }
+  }
+  const mean = (h0, h1) => { const w = v.filter((x) => x.h > h0 && x.h <= h1); return w.reduce((a, x) => a + x.v, 0) / w.length; };
+  const minFac = (h0, h1) => Math.min(...fac.filter((x) => x.h > h0 && x.h <= h1).map((x) => x.f));
+  return { s, mean, minFac };
+}
+test('anticipation: after three cold spells 60 min apart the plasmodium slows down when the next is due (Saigusa 2008)', () => {
+  const tr = laneRun(4.6), ctl = laneRun(4.6, (s) => { s.p.coldEvery = 0; });
+  const due = tr.mean(3.9, 4.3), before = tr.mean(3.35, 3.85), cDue = ctl.mean(3.9, 4.3), cBefore = ctl.mean(3.35, 3.85);
+  assert(tr.s.spells === 3, `${tr.s.spells} spells seen`);
+  assert(due < 0.6 * before, `speed when the spell is due ${due.toFixed(1)} vs ${before.toFixed(1)} mm/h before`);
+  assert(cDue > 0.75 * cBefore && ctl.minFac(0, 4.6) === 1, `control slows down too: ${cDue.toFixed(1)} vs ${cBefore.toFixed(1)} mm/h`);
+  return `speed ${before.toFixed(1)} → ${due.toFixed(1)} mm/h when the 4th spell is due; control ${cBefore.toFixed(1)} → ${cDue.toFixed(1)}`;
+});
+
+test('anticipation: one spell hours later recalls the interval (one-shot recall), an untrained plasmodium does not', () => {
+  const tr = laneRun(8.5, (s) => { s.p.coldRecall = 6.5; });   // single spell at 7.5 h
+  const naive = laneRun(8.5, (s) => { s.p.coldEvery = 0; s.p.coldRecall = 6.5; });
+  const quiet = tr.minFac(6, 7.4), recall = tr.minFac(8.2, 8.75), nr = naive.minFac(8.2, 8.75);
+  assert(quiet > 0.95, `still slowing down before the single spell (${quiet.toFixed(2)})`);
+  assert(recall < 0.7, `no slowdown 60 min after the single spell (${recall.toFixed(2)})`);
+  assert(nr === 1, `untrained plasmodium anticipates (${nr.toFixed(2)})`);
+  return `activity factor 60 min after the single spell ${recall.toFixed(2)} (untrained ${nr.toFixed(2)})`;
 });
 
 console.log(failed ? `\n${failed} test(s) failed` : '\nall tests passed');

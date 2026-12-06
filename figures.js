@@ -46,6 +46,8 @@
       if (model !== 'agents' && samples.some((s) => s.total > 0)) k.push('sources');
       if (model === 'plasmodium') k.push('reserve');
       if (model === 'plasmodium' && samples.some((s) => s.ate)) k.push('diet');
+      if (model === 'plasmodium' && samples.some((s) => s.hab > 0)) k.push('habit');
+      if (model === 'plasmodium' && samples.some((s) => s.activity !== 100)) k.push('activity');
       return k;
     }
     const calibrated = () => model === 'plasmodium';
@@ -59,6 +61,8 @@
         sources: tb ? tb.active : 0, total: tb ? tb.terminals.length : 0,
         reserve: Math.max(0, sim.reserve),
         diet: Math.round(sim.diet * 100), ate: sim.intakeP + sim.intakeC > 1e-6,
+        habit: Math.round(sim.habituation(0) * 100), hab: sim.innerAny ? 1 : 0,
+        activity: sim.model === 'plasmodium' ? Math.round(sim.activity * 100) : 100,
       });
       // long runs: keep at most ~1500 points by halving the resolution
       if (samples.length > 1500) { samples = samples.filter((_, i) => i % 2 === 0); every *= 2; }

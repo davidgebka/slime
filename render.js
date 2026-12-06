@@ -51,7 +51,8 @@ void main() {
 precision highp float;
 in vec2 vUv;
 out vec4 o;
-uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus, uFoodP, uSpore;
+uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus, uFoodP, uSpore, uBitter;
+uniform vec3 cQuinine, cCaffeine;
 // food colour by protein share (Dussutour et al. 2010): balanced food (P:C 2:1) keeps the
 // theme's food colour, protein-rich food turns amber, carbohydrate-rich food cool white
 vec3 foodTint(vec3 c, vec2 uv) {
@@ -116,6 +117,8 @@ float bilin(sampler2D t, vec2 uv) {
 vec3 halo(vec2 uv) {
   float m = texture(uMucus, uv).r;
   vec3 g = cGround + cSlime * vec3(0.42, 0.40, 0.22) * m * 0.32;
+  vec2 bt = texture(uBitter, uv).rg;   // bitter agar: a faint tint (quinine, caffeine)
+  g += cQuinine * bt.r * 0.3 + cCaffeine * bt.g * 0.3;
   if (uField < 0.5) return g;
   float v = bilin(uChem, uv) * uFieldRef;
   return g + (v > 0.0 ? cFood * min(1.0, v) * 0.10 : cRepel * min(1.0, -v) * 0.12);
@@ -319,6 +322,13 @@ vec3 schemaMode(vec2 uv) {
   vec4 B = texture(uBlur, uv);                 // r slime · g food(+)/poison(-) · b wall · a repellent
   vec3 col = cPaper;
 
+  // bitter agar: a pale tint with a fine dot screen
+  {
+    vec2 bt = texture(uBitter, uv).rg;
+    float dots = step(length(fract(sp / 5.0) - 0.5), 0.2);
+    col = mix(col, mix(cPaper, cQuinine, 0.25 + 0.45 * dots), bt.r * 0.8);
+    col = mix(col, mix(cPaper, cCaffeine, 0.25 + 0.45 * dots), bt.g * 0.8);
+  }
   // the matte film of slime left behind: a light grey tone
   float mu = texture(uMucus, uv).r;
   col = mix(col, mix(cPaper, cInk, 0.13), smoothstep(0.05, 0.6, mu));
@@ -457,6 +467,7 @@ void main() {
         cRepel: col('--repel', '#6aa6d8'), cWall: col('--wall', '#2c3036'), cWallEdge: col('--wall-edge', '#474e57'),
         cGround: col('--ground', '#000000'), cPaper: col('--paper', '#ffffff'), cInk: col('--ink', '#1b1b1b'),
         cSpore: col('--spore', '#2b2320'),
+        cQuinine: col('--quinine', '#9d86d8'), cCaffeine: col('--caffeine', '#b98a5e'),
       };
       this.cSclerotium = col('--sclerotium', '#b5682c');
     }
@@ -488,6 +499,7 @@ void main() {
         mucus: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
         foodP: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
         spore: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
+        bitter: this.texture(gl.RG8, gl.RG, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
         a: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
         b: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR),
       };
@@ -502,7 +514,7 @@ void main() {
       this.fbA = fb(this.tex.a); this.fbB = fb(this.tex.b);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.uploaded = -1; // sim.version last uploaded
-      this.mucusUploaded = -1; this.foodPUploaded = -1; this.sporeUploaded = -1;
+      this.mucusUploaded = -1; this.foodPUploaded = -1; this.sporeUploaded = -1; this.bitterUploaded = -1;
       this.blurred = -1;  // sim.version last blurred
     }
 
@@ -579,6 +591,13 @@ void main() {
           this.foodPUploaded = s.mapVersion;
         }
         this.upload(T.tube, gl.RED, gl.FLOAT, s.tube);
+        if (s.bitter && s.bitterVersion !== this.bitterUploaded) {
+          const n = s.bitter[0].length, b8 = this.bitter8 && this.bitter8.length === 2 * n ? this.bitter8 : (this.bitter8 = new Uint8Array(2 * n));
+          const q = s.bitter[0], c = s.bitter[1];
+          for (let i = 0; i < n; i++) { b8[2 * i] = q[i] * 255; b8[2 * i + 1] = c[i] * 255; }
+          this.upload(T.bitter, gl.RG, gl.UNSIGNED_BYTE, b8);
+          this.bitterUploaded = s.bitterVersion;
+        }
         if (s.spore && s.sporeVersion !== this.sporeUploaded) {
           this.upload(T.spore, gl.RED, gl.UNSIGNED_BYTE, s.spore);
           this.sporeUploaded = s.sporeVersion;
@@ -616,7 +635,7 @@ void main() {
       gl.useProgram(P.p);
       this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
       this.bind(P, 'uChem', 3, T.chem); this.bind(P, 'uBlur', 4, T.a); this.bind(P, 'uTube', 6, T.tube);
-      this.bind(P, 'uMucus', 7, T.mucus); this.bind(P, 'uFoodP', 8, T.foodP); this.bind(P, 'uSpore', 9, T.spore);
+      this.bind(P, 'uMucus', 7, T.mucus); this.bind(P, 'uFoodP', 8, T.foodP); this.bind(P, 'uSpore', 9, T.spore); this.bind(P, 'uBitter', 10, T.bitter);
       this.visibility(P);
       gl.uniform2f(P.u.uSim, W, H);
       gl.uniform1i(P.u.uMode, mode);

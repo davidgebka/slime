@@ -19,6 +19,8 @@
       { id: 'food',   label: 'Futter',   color: '--food',      hint: 'Zucker · lockt an, nährt, wird verbraucht' },
       { id: 'poison', label: 'Gift',     color: '--poison',    hint: 'stößt ab · tötet bei Berührung' },
       { id: 'repel',  label: 'Abstoßer', color: '--repel',     hint: 'wie Licht · wird gemieden, tötet nicht' },
+      { id: 'quinine', label: 'Chinin',  color: '--quinine',   hint: 'Bitterstoff im Agar · wird bei Berührung gemieden · Gewöhnung möglich' },
+      { id: 'caffeine', label: 'Koffein', color: '--caffeine', hint: 'zweiter Bitterstoff · die Gewöhnung gilt nur für den einen Stoff' },
       { id: 'wall',   label: 'Wand',     color: '--wall-edge', hint: 'undurchdringlich' },
       { id: 'erase',  label: 'Radierer', color: '--text-dim',  hint: 'entfernt alles', ring: true },
     ],
@@ -88,6 +90,11 @@
         { k: 'pressure', label: 'Wachstumsdruck', min: 0, max: 1, step: 0.05 },
         { k: 'tipRetract', label: 'Fadenenden einziehen', min: 1, max: 30, step: 1, unit: '×' },
         { k: 'tear', label: 'Schleifen reißen', min: 0, max: 0.5, step: 0.01 },
+        // bitter substances and habituation (Phase 3c)
+        { k: 'bitterW', label: 'Bitterstoff meiden', min: 0, max: 5, step: 0.1 },
+        { k: 'uptake', label: 'Aufnahme des Bitterstoffs', min: 0.5, max: 48, step: 0.5, unit: 'h' },
+        { k: 'habitForget', label: 'Halbwertszeit der Gewöhnung', min: 1, max: 96, step: 1, unit: 'h' },
+        { k: 'mixTime', label: 'Durchmischung im Körper', min: 0.1, max: 12, step: 0.1, unit: 'h' },
         // peristalsis and vein adaptation (Phase 2)
         { k: 'pump', label: 'Pumpstärke', min: 0, max: 4, step: 0.1 },
         { k: 'foodPump', label: 'Pumpen auf Futter', min: 0, max: 10, step: 0.5 },
@@ -105,6 +112,13 @@
         { k: 'reviveAfter', label: 'Erwachen nach', min: 0.5, max: 24, step: 0.5, unit: 'h' },
         { k: 'sporeHunger', label: 'Hunger vor Sporenbildung', min: 6, max: 200, step: 2, unit: 'h' },
         { k: 'sporeCommit', label: 'Licht bis Sporenbildung', min: 0.5, max: 12, step: 0.5, unit: 'h' },
+        // periodic cold, dry spells and their anticipation (Saigusa et al. 2008)
+        { k: 'coldEvery', label: 'Abstand der Kälteschübe', min: 0, max: 120, step: 5, unit: 'min' },
+        { k: 'coldCount', label: 'Anzahl der Kälteschübe', min: 1, max: 10, step: 1 },
+        { k: 'coldLen', label: 'Dauer eines Kälteschubs', min: 2, max: 30, step: 1, unit: 'min' },
+        { k: 'coldDelay', label: 'Erster Kälteschub nach', min: 0, max: 12, step: 0.25, unit: 'h' },
+        { k: 'coldRecall', label: 'Einzelner Schub nach', min: 0, max: 24, step: 0.5, unit: 'h' },
+        { k: 'anticipate', label: 'Vorwegnahme', min: 0, max: 1, step: 0.05 },
       ],
     },
     brush: { label: 'Pinsel', min: 1, max: 40, step: 1 },
@@ -122,6 +136,9 @@
       trap: { note: 'Reid 2012 · Glucose hinter der Falle zieht den Pilz gegen die Wand · seine Schleimspur zeigt ihm, wo er schon gesucht hat' },
       diet: { note: 'Dussutour 2010 · eiweiß- und zuckerreiches Futter im Wechsel · der Pilz mischt sich seine Kost auf etwa 2 : 1' },
       'diet-carb': { note: 'Kontrolle · nur zuckerreiches Futter · die Kost bleibt einseitig, der Pilz wächst schlechter' },
+      rhythm: { note: 'Saigusa 2008 · drei kalte, trockene Phasen im Abstand von 60 min bremsen den Pilz · danach bremst er von selbst, wenn die nächste fällig wäre' },
+      bridge: { note: 'Boisseau 2016 · der Weg zum Futter führt über eine Brücke mit Chinin · der Pilz zögert lange' },
+      'bridge-trained': { note: 'Boisseau 2016 · derselbe Aufbau, aber der Pilz ist an Chinin gewöhnt · er überquert die Brücke früher' },
       'trap-coated': { note: 'Reid 2012 · dieselbe Falle auf schleimbeschichtetem Agar: das Gedächtnis ist überdeckt, der Pilz irrt länger umher' },
       empty: { note: 'Leere Schale · baue selbst' },
     },
@@ -149,6 +166,7 @@
       steps: 'T', agents: 'Agenten', body: 'Zellkörper', tubes: 'Röhren', sources: 'Quellen',
       fps: 'FPS', step: 'Schritt', paused: 'pausiert', diet: 'Eiweiß', hungry: 'hungrig',
       stage: { sclerotium: 'Sklerotium', sporangia: 'Sporangien' },
+      habit: 'gewöhnt', bitter: ['Chinin', 'Koffein'], cold: 'Kälteschub', expect: 'erwartet Kälte',
     },
 
     // ---- article theme ---------------------------------------------------
@@ -206,6 +224,24 @@
           abstract: 'Derselbe Aufbau wie im Diät-Versuch, aber alle Futterstellen sind zuckerreich. Die Kost bleibt einseitig, und das Plasmodium wächst deutlich schlechter.[[dussutour2010]]',
           caption: 'Einseitige Kost',
         },
+        rhythm: {
+          subject: 'Biophysik',
+          title: 'Ein Einzeller nimmt periodische Ereignisse vorweg',
+          abstract: 'Saigusa et al. ließen Plasmodien in einer schmalen Agarbahn wandern und machten die Luft dreimal im Abstand von 60 min für 10 min kühler und trockener. Die Plasmodien wurden bei jeder Phase langsamer, und danach auch ohne Reiz zu der Zeit, zu der die nächste Phase fällig gewesen wäre. Eine einzelne Phase Stunden später rief die Verlangsamung erneut hervor.[[saigusa2008]] In der Simulation kommen die Phasen nach 1, 2 und 3 h; die Kurve der Aktivität zeigt die spontane Verlangsamung nach 4 h.',
+          caption: 'Plasmodium in einer Bahn mit drei Kälteschüben',
+        },
+        bridge: {
+          subject: 'Verhaltensbiologie',
+          title: 'Gewöhnung an einen Bitterstoff ohne Nervensystem',
+          abstract: 'Boisseau et al. ließen Plasmodien täglich über eine Agarbrücke mit Chinin oder Koffein zu Futter kriechen. Anfangs zögerten sie lange, nach einigen Tagen überquerten sie die Brücke so schnell wie Tiere ohne Bitterstoff; die Gewöhnung galt nur für den geübten Stoff und verschwand nach einigen Tagen Pause.[[boisseau2016]] Das Gedächtnis ist der aufgenommene Stoff selbst.[[boussard2019]] Hier startet ein ungewöhntes Plasmodium in einem Kasten, dessen einziger Ausgang die Brücke mit Chinin ist.',
+          caption: 'Ungewöhntes Plasmodium vor einer Brücke mit Chinin',
+        },
+        'bridge-trained': {
+          subject: 'Verhaltensbiologie',
+          title: 'Ein gewöhntes Plasmodium überquert die Brücke früher',
+          abstract: 'Derselbe Aufbau wie im Brücken-Versuch, aber das Plasmodium trägt schon Chinin in sich, wie nach einigen Tagen Übung. Es überquert die Brücke etwa so schnell wie ohne Bitterstoff. Eine Brücke mit Koffein würde es dagegen meiden wie ein ungewöhntes.[[boisseau2016]]',
+          caption: 'An Chinin gewöhntes Plasmodium',
+        },
         'trap-coated': {
           subject: 'Verhaltensbiologie',
           title: 'Kontrollversuch: U-Falle auf schleimbedecktem Agar',
@@ -220,7 +256,7 @@
         },
       },
       models: {
-        plasmodium: 'Das Modell Plasmodium koppelt Agenten und Röhrennetz und ergänzt eigene Regeln: Die Front meidet die eigene Schleimspur,[[reid2012]] Wachstum und Futter bilanzieren einen gemeinsamen Massevorrat, und der hintere Körper wird auf altem Schleim abgebaut, sodass der Körper wandert. Der Körper pumpt selbst: Eine peristaltische Kontraktionswelle mit der Periode *T* und einer Wellenlänge von etwa einer Körperlänge treibt eine Pendelströmung durch das Netz, auf Futter kontrahiert er stärker.[[alim2013]] Die Adern passen ihre Dicke dem mittleren Fluss an, aber mit einer Verzögerung *τ* von etwa zwei Minuten.[[marbach2023]] Nährstoffe tragen nur Adern, die mit Futter verbunden sind. Futter hat einen Eiweißanteil; der Körper wächst am besten bei Eiweiß zu Kohlenhydrat 2 : 1 und nimmt von dem Futter mehr auf, dessen Nährstoff seiner Kost gerade fehlt.[[dussutour2010]] Der Körper bleibt ein Stück: Bewegung und Abbau dürfen ihn nicht zerschneiden, nur Schleifen ohne versorgende Ader reißen.[[tero2010]] Wärme beschleunigt alles, was der Körper tut, Kälte und trockene Luft bremsen es.{{fn:env}} Trocknet die Schale aus, wird es kalt oder hungert der Körper lange im Dunkeln, verhärtet er zu einem ruhenden Sklerotium, das bei feuchter, milder Luft wieder erwacht. Hat er lange gehungert und fällt dann Licht auf ihn, bildet er unumkehrbar gestielte Sporangien.[[daniel1962]] Uhr und Maßstab sind auf eine Wanderungsgeschwindigkeit von etwa 1,5 cm/h geeicht.[[alim2018]]{{fn:calib}}{{fn:pheno}}',
+        plasmodium: 'Das Modell Plasmodium koppelt Agenten und Röhrennetz und ergänzt eigene Regeln: Die Front meidet die eigene Schleimspur,[[reid2012]] Wachstum und Futter bilanzieren einen gemeinsamen Massevorrat, und der hintere Körper wird auf altem Schleim abgebaut, sodass der Körper wandert. Der Körper pumpt selbst: Eine peristaltische Kontraktionswelle mit der Periode *T* und einer Wellenlänge von etwa einer Körperlänge treibt eine Pendelströmung durch das Netz, auf Futter kontrahiert er stärker.[[alim2013]] Die Adern passen ihre Dicke dem mittleren Fluss an, aber mit einer Verzögerung *τ* von etwa zwei Minuten.[[marbach2023]] Nährstoffe tragen nur Adern, die mit Futter verbunden sind. Futter hat einen Eiweißanteil; der Körper wächst am besten bei Eiweiß zu Kohlenhydrat 2 : 1 und nimmt von dem Futter mehr auf, dessen Nährstoff seiner Kost gerade fehlt.[[dussutour2010]] Bitterstoffe wie Chinin und Koffein meidet er bei Berührung. Er nimmt sie aber auf, und was er im Inneren trägt, dämpft die Abneigung gegen genau diesen Stoff;[[boisseau2016]][[boussard2019]] der Stoff verteilt sich mit der Plasmaströmung im Körper und geht beim Verschmelzen auf den anderen Teil über.[[vogel2016]] Der Körper bleibt ein Stück: Bewegung und Abbau dürfen ihn nicht zerschneiden, nur Schleifen ohne versorgende Ader reißen.[[tero2010]] Wärme beschleunigt alles, was der Körper tut, Kälte und trockene Luft bremsen es.{{fn:env}} Trocknet die Schale aus, wird es kalt oder hungert der Körper lange im Dunkeln, verhärtet er zu einem ruhenden Sklerotium, das bei feuchter, milder Luft wieder erwacht. Hat er lange gehungert und fällt dann Licht auf ihn, bildet er unumkehrbar gestielte Sporangien.[[daniel1962]] Kommen kalte, trockene Phasen in festem Abstand, lernt er den Takt: Eine Bank von Oszillatoren mit Perioden von 40 bis 90 min wird bei jeder Phase zurückgesetzt, die passenden werden verstärkt, und zur Zeit der nächsten erwarteten Phase bremst er von selbst; eine einzelne Phase Stunden später ruft den Takt wieder auf.[[saigusa2008]] Uhr und Maßstab sind auf eine Wanderungsgeschwindigkeit von etwa 1,5 cm/h geeicht.[[alim2018]]{{fn:calib}}{{fn:pheno}}',
         agents: 'Agentenmodell nach Jones[[jones2010]]: Jeder Agent tastet mit drei Sensoren die Spur vor sich ab, dreht sich zum stärksten Reiz, bewegt sich und legt Spur ab. Je nach Umgebung vermehren sich Agenten oder sterben.{{fn:pheno}}',
         tubes: 'Röhrenmodell nach Tero et al.[[tero2007]]: Auf einem Gitter fließt Protoplasma nach den Kirchhoffschen Regeln zwischen den Futterquellen. Die Leitfähigkeit einer Röhre wächst mit dem Fluss durch sie (Exponent *μ*) und zerfällt sonst (Rate *γ*); der Gesamtfluss ist *I*₀.{{fn:pheno}}',
         combined: 'Kopplung beider Modelle: Agenten erkunden die Fläche,[[jones2010]] das Röhrennetz optimiert den Transport zwischen den erreichten Quellen[[tero2007]] und lenkt die Agenten zurück auf die Röhren.{{fn:pheno}}',
@@ -236,12 +272,13 @@
       legend: {
         slime: 'gelb: Plasmodium', food: 'weiß: Futter', wall: 'grau: Barriere',
         repel: 'blau: Abstoßer (wirkt wie Licht)', poison: 'rot: Gift', mucus: 'matter Schleier: Schleimspur',
-        field: 'Hof: Duftfeld',
+        field: 'Hof: Duftfeld', quinine: 'violett: Agar mit Chinin', caffeine: 'braun: Agar mit Koffein',
       },
       legendSchema: {
         slime: 'Rasterfläche: Plasmodium', tubes: 'schwarze Linien: Röhren', food: 'schwarze Scheiben: Futter',
         wall: 'schraffiert: Barriere', repel: 'blau gestrichelt: Abstoßer (wirkt wie Licht)', poison: 'rot umrandet: Gift',
         mucus: 'grauer Ton: Schleimspur', field: 'Höhenlinien: Duftfeld, eine Linie je Verdopplung',
+        quinine: 'violett punktiert: Agar mit Chinin', caffeine: 'braun punktiert: Agar mit Koffein',
       },
       north: 'N',
       figures: {
@@ -257,8 +294,10 @@
           body: 'Größe des Zellkörpers (belegte Zellen)', agents: 'Anzahl der Agenten',
           sources: 'Futterquellen im Netz', reserve: 'Massevorrat (in Zellen)',
           diet: 'Eiweißanteil der Kost (%)',
+          habit: 'Gewöhnung an Chinin (%)',
+          activity: 'Aktivität (%)',
         },
-        short: { body: 'Zellkörper', agents: 'Agenten', sources: 'Quellen', reserve: 'Vorrat', diet: 'Eiweiß' },
+        short: { body: 'Zellkörper', agents: 'Agenten', sources: 'Quellen', reserve: 'Vorrat', diet: 'Eiweiß', habit: 'Gewöhnung', activity: 'Aktivität' },
         axis: { hours: 'Zeit (h)', steps: 'Schritte' },
         table: 'Daten als Tabelle', csv: 'CSV herunterladen', time: 'Zeit', step: 'Schritt',
       },
@@ -297,6 +336,7 @@
       nakagaki2000: { authors: ['Nakagaki, T.', 'Yamada, H.', 'Tóth, Á.'], title: 'Maze-solving by an amoeboid organism', journal: 'Nature', volume: '407', pages: '470', year: 2000, url: 'https://ui.adsabs.harvard.edu/abs/2000Natur.407..470N/abstract' },
       jones2010: { authors: ['Jones, J.'], title: 'Characteristics of pattern formation and evolution in approximations of *Physarum* transport networks', journal: 'Artif. Life', volume: '16', pages: '127–153', year: 2010, url: 'https://uwe-repository.worktribe.com/output/980579' },
       jonesAdamatzky2015: { authors: ['Jones, J.', 'Adamatzky, A.'], title: 'Slime mould inspired generalised Voronoi diagrams with repulsive fields', preprint: 'https://arxiv.org/abs/1503.06973', year: 2015 },
+      boussard2019: { authors: ['Boussard, A.', 'Delescluse, J.', 'Pérez-Escudero, A.', 'Dussutour, A.'], title: 'Memory inception and preservation in slime moulds: the quest for a common mechanism', journal: 'Phil. Trans. R. Soc. B', volume: '374', pages: '20180368', year: 2019, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6553583' },
       daniel1962: { authors: ['Daniel, J. W.', 'Rusch, H. P.'], title: 'Method for inducing sporulation of pure cultures of the myxomycete *Physarum polycephalum*', journal: 'J. Bacteriol.', volume: '83', pages: '234–240', year: 1962, url: 'https://doi.org/10.1128/jb.83.2.234-240.1962' },
     },
   };

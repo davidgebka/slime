@@ -67,12 +67,32 @@
     foodYield: 6,      // biomass (agents) gained per unit of food eaten
     metab: 0.00001,    // reserve burnt per agent and step (maintenance; starves over days)
     recycle: 0.998,    // share of a resorbed agent's mass returned to the reserve
+    // bitter substances on the agar (quinine, caffeine): contact repellents without harm.
+    // The plasmodium takes them up; what it holds inside dulls the aversion (habituation,
+    // Boisseau et al. 2016; the memory is the absorbed substance, Boussard et al. 2019)
+    bitterW: 1,        // aversion of a naive plasmodium to agar with the substance (per step onto it)
+    habitK: 0.1,       // inner level (share of the agar concentration) that halves the aversion
+    uptake: 6,         // hours for the inner level to approach the agar concentration on contact
+    habitForget: 12,   // half-life (h) of the absorbed substance: the aversion comes back
+    mixTime: 1.5,      // hours for the cytoplasm to mix within one connected body
     // environment (plasmodium): see SCIENCE.md 1.10 and 3.4
     temp: 22,          // °C; activity doubles about every 7.5 °C (pulse period >10 min at 1 °C, 1–2 min at 22 °C)
     q10: 2.5,          // activity factor per 10 °C, estimated from the pulse period
     heatLimit: 30,     // °C above which activity drops (assumption; to zero 6 °C higher)
     humidity: 90,      // % relative humidity of the dish; dry air slows the plasmodium (assumption below 60 %)
     light: 0,          // illumination 0..1 (the lab keeps plasmodia in the dark)
+    // cold, dry spells at regular intervals (Saigusa et al. 2008: 10 min every 60 min, three times)
+    coldEvery: 0,      // minutes between the spells (0 = none)
+    coldCount: 3,      // number of spells in the train
+    coldLen: 10,       // minutes per spell
+    coldDelay: 1,      // hours of simulated time until the first spell
+    coldTemp: 17,      // °C during a spell
+    coldHumidity: 55,  // % during a spell
+    coldRecall: 0,     // hours after the first spell: one more single spell (0 = none)
+    // anticipation: a bank of oscillators (periods 40–90 min) learns the interval of the spells
+    anticipate: 0.6,   // depth of the spontaneous slowdown at an expected spell (0 = off)
+    expectFade: 3,     // hours: expectations fade after the last spell
+    expectMemory: 12,  // hours: the learnt interval fades (a single spell recalls it until then)
     // life cycle: sclerotium (dry, cold or hungry in the dark) and sporangia (hungry, then light)
     sclerotiumAfter: 36, // hours of stress until the plasmodium hardens to a sclerotium
     reviveAfter: 3,    // hours of moist, mild conditions until a sclerotium becomes active again
@@ -113,6 +133,9 @@
       this.foodProtein = 0.67;            // protein share of newly painted food (balanced)
       this.intakeP = 0; this.intakeC = 0; // recently eaten protein and carbohydrate
       this.resetLife();
+      this.bitter = [new Float32Array(N), new Float32Array(N)];   // quinine, caffeine on the agar (0..1)
+      this.inner = [new Float32Array(N), new Float32Array(N)];    // absorbed by the body, per occupied cell
+      this.bitterAny = false; this.innerAny = false; this.bitterVersion = 0;
       this.spore = new Uint8Array(N);     // sporangia heads (height 0..255) for the renderer
       this.sporeVersion = 0;
       this.occ = new Uint8Array(N);
@@ -185,7 +208,9 @@
     }
 
     removeAgent(i) {
-      this.occ[(this.ay[i] | 0) * this.W + (this.ax[i] | 0)] = 0;
+      const ci = (this.ay[i] | 0) * this.W + (this.ax[i] | 0);
+      this.occ[ci] = 0;
+      if (this.innerAny) { this.inner[0][ci] = 0; this.inner[1][ci] = 0; }
       const last = --this.n;
       if (i !== last) {
         this.ax[i] = this.ax[last]; this.ay[i] = this.ay[last];
@@ -235,16 +260,27 @@
         this.version++;
         return;
       }
+      const bk = { quinine: 0, caffeine: 1 }[tool];
+      if (bk !== undefined) {   // bitter agar: only one substance per cell
+        this.forDisc(cx, cy, r, (x, y, ci) => {
+          if (this.type[ci] === T_WALL) return;
+          this.bitter[bk][ci] = 1; this.bitter[1 - bk][ci] = 0;
+        });
+        this.bitterAny = true; this.bitterVersion++; this.version++;
+        return;
+      }
       const t = { erase: T_EMPTY, wall: T_WALL, food: T_FOOD, poison: T_POISON, repel: T_REPEL }[tool];
       if (t === undefined) return;
       let kill = null;
       this.forDisc(cx, cy, r, (x, y, ci) => {
         this.setCell(ci, t);
         if (t === T_EMPTY) { this.trail[ci] = 0; this.mucus[ci] = 0; }
+        if (t === T_EMPTY || t === T_WALL) { this.bitter[0][ci] = 0; this.bitter[1][ci] = 0; }
         if ((t === T_WALL || t === T_EMPTY) && this.occ[ci]) (kill || (kill = new Set())).add(ci);
       });
       if (kill) this.removeAgentsWhere((ci) => kill.has(ci));
       if (t === T_EMPTY) this.mucusVersion++;
+      if (t === T_EMPTY || t === T_WALL) this.bitterVersion++;
       this.sourcesDirty = true; this.version++; this.mapVersion++;
       if (t === T_WALL || t === T_EMPTY) this.wallVersion++;
       if (tubes && t === T_EMPTY) tubes.paintDisc(cx, cy, r, 0);   // cut tubes
@@ -254,6 +290,7 @@
       this.n = 0; this.occ.fill(0); this.trail.fill(0); this.version++; this.reserve = 0;
       this.intakeP = this.intakeC = 0;
       if (this.spore) { this.spore.fill(0); this.sporeVersion++; }
+      if (this.inner) { for (const v of this.inner) v.fill(0); this.innerAny = false; }
       this.resetLife();
       if (this.tubes && this.model !== 'agents') this.tubes.clear();   // tubes are slime too
     }
@@ -262,6 +299,8 @@
       this.clearSlime();
       this.type.fill(0); this.food.fill(0); this.foodP.fill(0); this.chem.fill(0); this.open.fill(1); this.chemOpen.fill(1);
       this.mucus.fill(0); this.mucusVersion++;
+      for (const b of this.bitter) b.fill(0);
+      this.bitterAny = false; this.bitterVersion++;
       this.t = 0; this.sourcesDirty = true; this.version++; this.mapVersion++; this.wallVersion++;
       if (this.tubes) {
         // tube mode starts like Tero's experiment: the whole dish covered by a lattice
@@ -381,6 +420,7 @@
             else if (this.holdsMove(oi, x | 0, y | 0) && this.holds(x | 0, y | 0) && this.cuts(x | 0, y | 0, ni)) ni = -1;
           }
         }
+        if (this.bitterAny && ni >= 0 && ni !== oi && random() * (1 + this.aversion(oi, ni)) >= 1) ni = -1;
         if (ni < 0) {
           const a = random() * TAU;
           adx[i] = Math.cos(a); ady[i] = Math.sin(a); moved[i] = 0;
@@ -388,7 +428,10 @@
         }
         adx[i] = c; ady[i] = s;
         ax[i] = nx; ay[i] = ny;
-        if (ni !== oi) { occ[oi] = 0; occ[ni] = 1; }
+        if (ni !== oi) {
+          occ[oi] = 0; occ[ni] = 1;
+          if (this.innerAny) { const q = this.inner[0], k = this.inner[1]; q[ni] = q[oi]; k[ni] = k[oi]; q[oi] = k[oi] = 0; }
+        }
         moved[i] = 1;
         trail[ni] += dep;
 
@@ -432,6 +475,7 @@
       const act = bio ? this.activity : 1;
       if (bio) { this.reserve -= p.metab * this.n * 4 * act; this.forgetDiet(); this.life(); }   // growShrink runs every 4th step
       if (bio && this.stage !== 'plasmodium') return;   // dormant or fruiting: no growth
+      if (bio && (this.bitterAny || this.innerAny)) this.absorb();
       // 0 while there is a reserve, rising to 1 as it is used up
       const starving = bio ? Math.min(1, Math.max(0, -this.reserve) / (0.02 * this.n + 1)) : 0;
       if (bio && this.reserve < 0) this.reserve = Math.max(this.reserve, -0.02 * this.n - 1);
@@ -502,7 +546,12 @@
       }
       if (best < 0) return;
       if (mg > 0 && random() < mg * this.mucus[best]) return;   // explored ground is avoided
-      if (this.addAgent(best % W + 0.5, ((best / W) | 0) + 0.5)) this.reserve -= 1;
+      const from = y * W + x;
+      if (this.bitterAny && random() * (1 + this.aversion(from, best)) >= 1) return;
+      if (this.addAgent(best % W + 0.5, ((best / W) | 0) + 0.5)) {
+        this.reserve -= 1;
+        if (this.innerAny) { this.inner[0][best] = this.inner[0][from]; this.inner[1][best] = this.inner[1][from]; }
+      }
     }
 
     // Extracellular slime (Reid et al. 2012): the plasmodium coats the ground it covers and
@@ -653,15 +702,141 @@
       this.intakeP *= k; this.intakeC *= k;
     }
 
+    // ---- bitter substances and habituation ----------------------------------
+    // aversion of the body at cell `from` to the agar at cell `to`: the substance it already
+    // holds inside dulls the response, each substance on its own (Boisseau et al. 2016)
+    aversion(from, to) {
+      const b0 = this.bitter[0][to], b1 = this.bitter[1][to];
+      if (b0 === 0 && b1 === 0) return 0;
+      const K = this.p.habitK, bio = this.model === 'plasmodium';
+      const s0 = bio ? 1 / (1 + this.inner[0][from] / K) : 1, s1 = bio ? 1 / (1 + this.inner[1][from] / K) : 1;
+      return this.p.bitterW * (b0 * s0 + b1 * s1);
+    }
+    // every 4 steps: take up the substance on contact, lose it slowly, mix it within the body
+    absorb() {
+      const p = this.p, dt = 4 * this.secPerStep * this.activity, H = 3600, W = this.W;
+      const up = 1 - Math.exp(-dt / (p.uptake * H)), keep = Math.pow(0.5, dt / (p.habitForget * H));
+      const ax = this.ax, ay = this.ay, B = this.bitter, I = this.inner;
+      let any = false;
+      for (let i = 0; i < this.n; i++) {
+        const ci = (ay[i] | 0) * W + (ax[i] | 0);
+        for (let k = 0; k < 2; k++) {
+          let v = I[k][ci] * keep;
+          const b = B[k][ci];
+          if (b > v) v += (b - v) * up;
+          I[k][ci] = v < 1e-5 ? 0 : v;
+          if (v >= 1e-5) any = true;
+        }
+      }
+      this.innerAny = any;
+      if (any && (this.t & 15) === 0) this.mixInner(1 - Math.exp(-16 * this.secPerStep * this.activity / (p.mixTime * H)));
+    }
+    // cytoplasmic streaming mixes each connected piece of the body towards its mean; two
+    // pieces that fuse share what they hold (Vogel & Dussutour 2016)
+    mixInner(rate) {
+      const W = this.W, H = this.H, occ = this.occ, I = this.inner;
+      const seen = this.mixSeen && this.mixSeen.length === occ.length ? this.mixSeen : (this.mixSeen = new Uint8Array(occ.length));
+      const st = this.mixStack && this.mixStack.length >= this.n ? this.mixStack : (this.mixStack = new Int32Array(this.cap));
+      seen.fill(0);
+      for (let i = 0; i < this.n; i++) {
+        const c0 = (this.ay[i] | 0) * W + (this.ax[i] | 0);
+        if (seen[c0]) continue;
+        let top = 0, head = 0, s0 = 0, s1 = 0;
+        st[top++] = c0; seen[c0] = 1;
+        while (head < top) {
+          const c = st[head++], x = c % W, y = (c / W) | 0;
+          s0 += I[0][c]; s1 += I[1][c];
+          for (let d = 0; d < 8; d++) {
+            const nx = x + NB_DX[d], ny = y + NB_DY[d];
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+            const m = ny * W + nx;
+            if (occ[m] && !seen[m]) { seen[m] = 1; st[top++] = m; }
+          }
+        }
+        const m0 = s0 / top, m1 = s1 / top;
+        for (let j = 0; j < top; j++) { const c = st[j]; I[0][c] += (m0 - I[0][c]) * rate; I[1][c] += (m1 - I[1][c]) * rate; }
+      }
+    }
+    // a trained plasmodium: give the whole body an inner level of substance k
+    habituate(k, level) {
+      const W = this.W;
+      for (let i = 0; i < this.n; i++) this.inner[k][(this.ay[i] | 0) * W + (this.ax[i] | 0)] = level;
+      this.innerAny = level > 0 || this.innerAny;
+    }
+    // how far the aversion to substance k is dulled, averaged over the body (0..1)
+    habituation(k) {
+      if (!this.innerAny || this.n === 0) return 0;
+      const W = this.W, K = this.p.habitK, I = this.inner[k];
+      let s = 0;
+      for (let i = 0; i < this.n; i++) { const v = I[(this.ay[i] | 0) * W + (this.ax[i] | 0)]; s += v / (K + v); }
+      return s / this.n;
+    }
+
     // ---- environment and life cycle (plasmodium) -------------------------------
     // biological rate relative to 22 °C in moist air: Q10 law, heat stress above heatLimit,
     // slower in dry air (the last two are assumptions, see SCIENCE.md 3.4)
-    get activity() {
-      const p = this.p;
-      let a = Math.pow(p.q10, (p.temp - 22) / 10);
-      if (p.temp > p.heatLimit) a *= Math.max(0, 1 - (p.temp - p.heatLimit) / 6);
-      if (p.humidity < 60) a *= Math.max(0.05, (p.humidity - 20) / 40);
+    get activity() { return this.envActivity * this.expectFactor; }
+    get envActivity() {
+      const p = this.p, T = this.tempNow, rh = this.humidityNow;
+      let a = Math.pow(p.q10, (T - 22) / 10);
+      if (T > p.heatLimit) a *= Math.max(0, 1 - (T - p.heatLimit) / 6);
+      if (rh < 60) a *= Math.max(0.05, (rh - 20) / 40);
       return a;
+    }
+    // is a cold, dry spell of the programmed train on right now?
+    get coldOn() {
+      const p = this.p;
+      if (!(p.coldEvery > 0) && !(p.coldRecall > 0)) return false;
+      const t = this.seconds - p.coldDelay * 3600, len = p.coldLen * 60;
+      if (t < 0) return false;
+      if (p.coldEvery > 0) {
+        const k = Math.floor(t / (p.coldEvery * 60));
+        if (k < p.coldCount && t - k * p.coldEvery * 60 < len) return true;
+      }
+      const r = t - p.coldRecall * 3600;
+      return p.coldRecall > 0 && r >= 0 && r < len;
+    }
+    get tempNow() { return this.coldOn ? Math.min(this.p.temp, this.p.coldTemp) : this.p.temp; }
+    get humidityNow() { return this.coldOn ? Math.min(this.p.humidity, this.p.coldHumidity) : this.p.humidity; }
+
+    // ---- anticipation of periodic events (Saigusa et al. 2008) ---------------
+    // Each unfavourable spell resets the phases of a bank of oscillators. One whose period
+    // matched the interval since the last spell (it was at its peak) is strengthened.
+    // Strong oscillators near their peak slow the plasmodium
+    // down by themselves: at the time the next spell would come, and after a single spell
+    // again much later (one-shot recall), as long as the learnt amplitude has not faded.
+    resetExpect() {
+      const M = 24;
+      this.osc = { P: new Float64Array(M), ph: new Float64Array(M), a: new Float64Array(M) };
+      for (let i = 0; i < M; i++) this.osc.P[i] = 60 * 40 * Math.pow(90 / 40, i / (M - 1));
+      this.expectFactor = 1; this.expect = 0;
+      this.inSpell = false; this.lastSpell = -Infinity; this.envBase = 1; this.spells = 0;
+    }
+    expectStep(dt) {
+      const p = this.p, o = this.osc, M = o.P.length, now = this.seconds, env = this.envActivity;
+      // a spell starts when the environment cuts activity well below its recent level
+      if (!this.inSpell && env < 0.85 * this.envBase) {
+        this.inSpell = true; this.spells++;
+        const first = this.lastSpell === -Infinity;
+        for (let i = 0; i < M; i++) {
+          const c = Math.max(0, Math.cos(o.ph[i]));
+          if (!first) o.a[i] = Math.min(1, o.a[i] + 0.45 * c * c * c * c);
+          o.ph[i] = 0;
+        }
+        this.lastSpell = now;
+      } else if (this.inSpell && env >= 0.95 * this.envBase) this.inSpell = false;
+      if (!this.inSpell) this.envBase += (env - this.envBase) * Math.min(1, dt / 7200);
+      const keep = Math.exp(-dt / (p.expectMemory * 3600));
+      let S = 0;
+      for (let i = 0; i < M; i++) {
+        o.ph[i] += TAU * dt / o.P[i];
+        o.a[i] *= keep;
+        const c = Math.max(0, Math.cos(o.ph[i])), e = o.a[i] * c * c;
+        if (e > S) S = e;
+      }
+      this.expect = S * Math.exp(-(now - this.lastSpell) / (p.expectFade * 3600));
+      const x = Math.min(1, Math.max(0, (this.expect - 0.2) / 0.3));
+      this.expectFactor = this.inSpell ? 1 : 1 - p.anticipate * x * x * (3 - 2 * x);
     }
     resetLife() {
       this.stage = 'plasmodium';   // 'plasmodium' | 'sclerotium' | 'sporangia'
@@ -672,6 +847,7 @@
       this.lightDose = 0;          // seconds of light after long hunger (towards sporulation)
       this.heads = [];             // sporangia: {x, y, r}
       this.pulsePhase = this.pulsePhase || 0;
+      this.resetExpect();
     }
     // called every 4 steps. Sclerotium: drought, cold or long hunger in the dark harden the
     // plasmodium; moist, mild air revives it. Sporangia: after long hunger, light commits the
@@ -679,10 +855,11 @@
     life() {
       const p = this.p, dt = 4 * this.secPerStep, H = 3600;
       if (this.n === 0) { if (this.stage !== 'sporangia') this.resetLife(); return; }
+      if (this.stage === 'plasmodium') this.expectStep(dt);
       this.stageMix = Math.min(1, this.stageMix + dt / H);   // a change of stage takes about an hour to show
       if (this.stage === 'sporangia') return;
       if (this.stage === 'sclerotium') {
-        if (p.humidity >= 80 && p.temp >= 10) this.wet += dt; else this.wet = 0;
+        if (this.humidityNow >= 80 && this.tempNow >= 10) this.wet += dt; else this.wet = 0;
         if (this.wet >= p.reviveAfter * H) { this.stage = 'plasmodium'; this.stageMix = 0; this.stress = 0; this.wet = 0; this.hungry = 0; }
         return;
       }
@@ -693,8 +870,8 @@
         if (this.lightDose >= p.sporeCommit * H) { this.sporulate(); return; }
       } else this.lightDose = 0;
       // dormancy: drought, cold, or (in the dark) long hunger
-      const dry = Math.min(1, Math.max(0, (70 - p.humidity) / 40));
-      const cold = Math.min(1, Math.max(0, (10 - p.temp) / 8));
+      const dry = Math.min(1, Math.max(0, (70 - this.humidityNow) / 40));
+      const cold = Math.min(1, Math.max(0, (10 - this.tempNow) / 8));
       const starve = p.light <= 0.3 && this.hungry >= 24 * H ? 0.5 : 0;
       const s = Math.max(dry, cold, starve);
       this.stress = s > 0 ? this.stress + dt * s : Math.max(0, this.stress - dt);

@@ -101,7 +101,7 @@
     const leg = schema ? A.legendSchema : A.legend, p = ctx.present, items = [leg.slime];
     if (schema && ctx.model !== 'agents') items.push(leg.tubes);
     if (ctx.model === 'plasmodium') items.push(leg.mucus);
-    for (const k of ['food', 'wall', 'repel', 'poison']) if (p[k]) items.push(leg[k]);
+    for (const k of ['food', 'wall', 'repel', 'poison', 'quinine', 'caffeine']) if (p[k]) items.push(leg[k]);
     if (ctx.field && (p.food || p.repel)) items.push(leg.field);
     const calibrated = ctx.model === 'plasmodium';
     set('#fig-caption', `<b class="fig-label">${esc(L.fig)} 1 | ${notes.text(sa.caption)}.</b> ` +

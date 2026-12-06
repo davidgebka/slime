@@ -75,8 +75,13 @@ Original geprüft werden.
   umgekehrt. Das spricht gegen bloße Ermüdung.
 - Mit Salz als Abschreckung: Ein gewöhntes Plasmodium gibt die Gewöhnung durch Verschmelzen an ein
   ungewöhntes weiter. Die Verschmelzung muss eine Weile dauern.
+- Das Gedächtnis ist der aufgenommene Stoff: An Salz gewöhnte Plasmodien enthalten mehr Salz,
+  und die Gewöhnung hält, solange der Stoff im Körper ist (Boussard et al. 2019).
+- Ablauf bei Boisseau: 5 Tage täglich über eine Agarbrücke mit Chinin (4 mM) oder Koffein (1 mM)
+  zum Futter; Test am 6. Tag, Erholung nach einigen Tagen Pause geprüft.
 - Quellen: Boisseau, Vogel & Dussutour 2016, *Proc. R. Soc. B* 283:20160446; Vogel & Dussutour
-  2016, *Proc. R. Soc. B* 283:20162382.
+  2016, *Proc. R. Soc. B* 283:20162382; Boussard, Delescluse, Pérez-Escudero & Dussutour 2019,
+  *Phil. Trans. R. Soc. B* 374:20180368.
 
 ### 1.9 Stress und Entscheidungen
 - Untersucht wurde, wie Licht und Hunger die Wahl der besten von drei Futterquellen beeinflussen.
@@ -242,6 +247,45 @@ wandert; Sporangien nur mit Licht nach Hunger, nicht im Dunkeln, und nicht umkeh
 Offen: Lichtscheu (Licht als Abstoßer wirkt schon über das Werkzeug), Hitzetod,
 Austrocknen des Futters.
 
+### 3.5 Stand Phase 3c: Bitterstoffe und Gewöhnung
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Bitterstoff | Werkzeuge **Chinin** und **Koffein** malen den Stoff in den Agar (eine Sorte je Zelle); er schadet nicht | 1.8 |
+| Meiden | ein Schritt oder Wachstum auf Agar mit Stoff gelingt nur mit Wahrscheinlichkeit 1/(1 + `bitterW` · Stoff · Empfindlichkeit), `bitterW` = 1 | Boisseau 2016 |
+| Aufnahme | auf dem Stoff nähert sich der Gehalt im Körper dem des Agars (Zeitkonstante `uptake` = 6 h); der Gehalt wandert mit dem Plasma | Boussard 2019 |
+| Gewöhnung | Empfindlichkeit = 1/(1 + Gehalt/`habitK`), `habitK` = 0,1; je Stoff getrennt | Boisseau 2016 (stoffspezifisch) |
+| Vergessen | Halbwertszeit `habitForget` = 12 h | Boisseau: Abneigung kehrt nach Tagen zurück |
+| Durchmischen | jedes zusammenhängende Körperstück gleicht seinen Gehalt an (Zeitkonstante `mixTime` = 1,5 h); verschmelzen zwei Stücke, teilen sie ihn | Vogel & Dussutour 2016 |
+
+Versuche **Brücke** und **Brücke +** (389×287): Das Impfstück sitzt in einem Kasten, einziger
+Ausgang ist eine Brücke von 12 mm × 3 mm mit Chinin. Futter erreicht nach: ohne Stoff 2,1 h,
+ungewöhnt 4,1 h, an Chinin gewöhnt (Gehalt 0,5) 2,2 h, an Chinin gewöhnt vor einer Brücke mit
+Koffein 4,1 h. Nach dem Verschmelzen mit einem gewöhnten Stück hat ein ungewöhntes nach 3 h
+etwa drei Viertel, nach 6 h fast den ganzen Gehalt.
+
+Offen: das tägliche Training über mehrere Tage als eigenes Szenario (rechnet lange), Salz als
+dritter Stoff.
+
+### 3.6 Stand Phase 3d: Vorwegnahme periodischer Kälte
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Kälteschübe | im Abschnitt Umwelt: Abstand `coldEvery`, Anzahl, Dauer (10 min), Beginn; während eines Schubs 17 °C und 55 % Luftfeuchte (Aktivität etwa 0,55); dazu ein einzelner späterer Schub `coldRecall` | Saigusa 2008 (1.7) |
+| Reiz | ein Schub beginnt, wenn die Umwelt die Aktivität unter 85 % ihres Mittels der letzten Stunden drückt; so zählen auch Schübe, die man von Hand mit den Reglern macht | – |
+| Oszillatorbank | 24 Oszillatoren mit Perioden von 40 bis 90 min; jeder Schub setzt alle Phasen auf null; wer dabei gerade im Gipfel war (seine Periode passte zum Abstand), gewinnt Amplitude (+0,45 · cos⁴) | Saigusa 2008 (Modell im Original) |
+| Erwartung | stärkster Oszillator × cos² seiner Phase, verblasst nach dem letzten Schub (`expectFade` = 3 h); die gelernte Amplitude verblasst langsamer (`expectMemory` = 12 h) | – |
+| Verlangsamung | über einer Schwelle sinkt die Aktivität bis um `anticipate` = 60 % | Saigusa 2008 |
+
+Versuch **Kälterhythmus** (Bahn 8 mm breit, 389×287): Schübe nach 1, 2 und 3 h. Die Front
+wandert sonst etwa 12 mm/h; um 4 h fällt sie ohne Reiz auf 3,6 mm/h (Kontrolle ohne Schübe
+10,7 mm/h), um 5 h schwächer noch einmal, danach nicht mehr. Ein einzelner Schub 6,5 h nach dem
+ersten ruft die Verlangsamung 60 min später wieder hervor; ohne Training nicht.
+
+Abweichung: Saigusa berichten den Effekt bei 60 min, nicht bei 40 und 80 min. Die Bank lernt
+jeden Abstand zwischen 40 und 90 min; warum das Original bei 40 und 80 min nichts zeigt, bildet
+das Modell nicht ab.
+
 ## 4. Quellen (Links)
 
 - Reid et al. 2012, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC3491460
@@ -253,6 +297,7 @@ Austrocknen des Futters.
 - Dussutour et al. 2010, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC2842061
 - Saigusa et al. 2008, PRL: https://eprints.lib.hokudai.ac.jp/repo/huscap/all/33004/PhysRevLett_100_018101.pdf
 - Boisseau et al. 2016, Proc. R. Soc. B: https://pmc.ncbi.nlm.nih.gov/articles/PMC4855389
+- Boussard et al. 2019, Phil. Trans. R. Soc. B: https://pmc.ncbi.nlm.nih.gov/articles/PMC6553583
 - Vogel & Dussutour 2016 (CNRS-Meldung): https://www.cnrs.fr/en/press/blob-can-learn-and-teach
 - Latty & Beekman 2011, Proc. R. Soc. B: https://pmc.ncbi.nlm.nih.gov/articles/PMC3025689
 - Tero et al. 2010, Science: https://pubmed.ncbi.nlm.nih.gov/20093467/

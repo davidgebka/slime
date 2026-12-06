@@ -20,6 +20,8 @@
   --wall-edge: #5d646c;
   --sclerotium: #a85a24;  /* hardened, dormant plasmodium */
   --spore: #2e2520;       /* sporangia heads */
+  --quinine: #7b5fc4;     /* agar with quinine */
+  --caffeine: #9a6a3c;    /* agar with caffeine */
   --text-dim: #6f6f6f;
 
   --serif: "Source Serif 4", "Source Serif Pro", Charter, "Bitstream Charter", "Sitka Text", Cambria, "Iowan Old Style", Georgia, serif;

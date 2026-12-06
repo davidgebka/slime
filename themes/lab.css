@@ -16,6 +16,8 @@
   --wall-edge: #474e57;
   --sclerotium: #b5682c;  /* hardened, dormant plasmodium */
   --spore: #3a302a;       /* sporangia heads */
+  --quinine: #9d86d8;     /* agar with quinine */
+  --caffeine: #b98a5e;    /* agar with caffeine */
 
   --font: "JetBrains Mono", "IBM Plex Mono", "SF Mono", ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }

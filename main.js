@@ -234,6 +234,7 @@
       const v = ty[i];
       if (v === 1) p.wall = true; else if (v === 2) p.food = true; else if (v === 3) p.poison = true; else if (v === 4) p.repel = true;
     }
+    if (sim.bitterAny) { p.quinine = sim.bitter[0].some((v) => v > 0); p.caffeine = sim.bitter[1].some((v) => v > 0); }
     return p;
   }
   function renderArticle() {
@@ -359,7 +360,12 @@
       const t = bio ? `<b>${clock(sim.seconds)}</b><span class="opt"> · ${L.steps} <b>${pad(sim.t, 6)}</b></span>` : `${L.steps} <b>${pad(sim.t, 6)}</b>`;
       let dt = bio && sim.intakeP + sim.intakeC > 1e-6 ? ` · ${L.diet} <b>${Math.round(sim.diet * 100)} %</b>` : '';
       if (bio && sim.stage !== 'plasmodium') dt += ` · <b>${L.stage[sim.stage]}</b>`;
-      else if (bio && sim.n && sim.hungry > 6 * 3600) dt += ` · ${L.hungry} <b>${Math.round(sim.hungry / 3600)} h</b>`;
+      if (bio && sim.stage === 'plasmodium' && sim.coldOn) dt += ` · <b>${L.cold}</b>`;
+      else if (bio && sim.stage === 'plasmodium' && sim.expectFactor < 0.95) dt += ` · <b>${L.expect}</b>`;
+      if (bio && sim.innerAny && sim.stage === 'plasmodium') {
+        for (let k = 0; k < 2; k++) { const h = sim.habituation(k); if (h >= 0.05) dt += ` · ${L.habit} ${L.bitter[k]} <b>${Math.round(h * 100)}\u2009%</b>`; }
+      }
+      if (bio && sim.stage === 'plasmodium' && sim.n && sim.hungry > 6 * 3600) dt += ` · ${L.hungry} <b>${Math.round(sim.hungry / 3600)} h</b>`;
       if (bio) updateScaleBar();
       if (theme.article) {
         if (bio) $('#fig-time').innerHTML = `<i>t</i>\u2009=\u2009${Article.clock(sim.seconds)}`;
