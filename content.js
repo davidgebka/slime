@@ -42,6 +42,7 @@
       { id: 'pixel', label: 'Pixel' },
       { id: 'body', label: 'Körper' },
       { id: 'gloss', label: 'Glanz' },
+      { id: 'photo', label: 'Foto' },
     ],
 
     presets: [
@@ -160,6 +161,7 @@
       seed: 'Seed',
       reroll: 'Würfeln', rerollTitle: 'Gleiches Szenario, neuer Zufall',
       field: 'Duftfeld zeigen',
+      agar: 'Agar statt schwarzem Grund',
       pause: 'Pause', start: 'Start', step: 'Schritt',
       clearSlime: 'Pilz weg', clearAll: 'Alles leer',
       tubeLattice: 'Röhrengitter neu', tubeClear: 'Röhren entfernen',
@@ -171,7 +173,7 @@
 
     // keyboard help: [keys, label]; a key pair is a range
     keys: [
-      [['1', '8'], 'Werkzeug'], [['leer'], 'Pause'], [['M'], 'Ansicht'], [['T'], 'Modell'],
+      [['1', '8'], 'Werkzeug'], [['leer'], 'Pause'], [['M'], 'Ansicht'], [['G'], 'Agar (Foto)'], [['T'], 'Modell'],
       [['N'], 'Würfeln'], [['[', ']'], 'Pinsel', 'pair'], [[], 'Rechtsklick radiert'],
     ],
 
@@ -329,7 +331,9 @@
         body: 'Dunkelfeld-Darstellung der geglätteten Körperdichte',
         gloss: 'Dunkelfeld-Darstellung, beleuchtetes Höhenfeld aus der Körperdichte',
         schema: 'Schema: Körperdichte als Raster, Röhren als Linien',
+        photo: 'Fotografische Darstellung: beleuchtetes Höhenfeld, Farbe nach Dicke; Feinstruktur (Adern, Saum, Haferflocken) prozedural ergänzt, nicht simuliert',
       },
+      ground: { velvet: 'Grund schwarz', agar: 'Grund Agar' },
       // what the legend says for each kind of cell present in the dish
       legend: {
         slime: 'gelb: Plasmodium', food: 'weiß: Futter', wall: 'grau: Barriere',
@@ -341,6 +345,10 @@
         wall: 'schraffiert: Barriere', repel: 'blau gestrichelt: Abstoßer (wirkt wie Licht)', poison: 'rot umrandet: Gift',
         mucus: 'grauer Ton: Schleimspur', field: 'Höhenlinien: Duftfeld, eine Linie je Verdopplung',
         signal: 'rote Linien: Adern mit Signalstoff', quinine: 'violett punktiert: Agar mit Chinin', caffeine: 'braun punktiert: Agar mit Koffein',
+      },
+      // the photo view draws food as oat flakes and colours the body by thickness
+      legendPhoto: {
+        slime: 'hellgrün bis orange: Plasmodium, nach Dicke', food: 'hell, faserig: Futter (Haferflocken)',
       },
       north: 'N',
       figures: {

@@ -13,14 +13,14 @@ mit denselben Bedienelementen; nur Aussehen, Anordnung und Begleittexte untersch
 | Artikel | `article.js` | Titel, Zusammenfassung, Legende, Modelltext, Tabellenköpfe, Zitate, Literatur, Anmerkungen, Datenzeile |
 | Abbildungen | `figures.js` | Zeitreihe (sechs Bilder a–f) und Verlauf der Messgrößen (kleine Vielfache, je eine Achse) |
 | Darstellung | `themes.js` + `themes/*.css` | Stylesheet, Zuordnung Ansicht → Shader, Dezimalzeichen, Ort der Abbildungen |
-| Zeichnen | `render.js` | Shader `pixel`, `body`, `gloss`, `schema`; Farben aus den CSS-Variablen der Darstellung |
+| Zeichnen | `render.js` | Shader `pixel`, `body`, `gloss`, `schema`, `photo`; Farben aus den CSS-Variablen der Darstellung |
 
 Ein Eintrag in `themes.js`:
 
 ```js
 paper: {
   label: 'Artikel',
-  views: { pixel: 'schema', body: 'body', gloss: 'gloss' },  // Ansicht → Shader
+  views: { pixel: 'schema', body: 'body', gloss: 'gloss', photo: 'photo' },  // Ansicht → Shader
   darkfield: true,      // dunkle Ansichten mit Agar-Grund, Vignette, Körnung
   decimal: ',',         // 1,5 statt 1.5
   article: true,        // article.js rendert Titel, Legende, Literatur
@@ -61,6 +61,25 @@ Ausgerichtet an Nature:
 
 In Artikeltexten (`content.js`, `article`) gilt: `*kursiv*`, `**fett**`, `[[schlüssel]]` oder
 `[[a,b]]` für Zitate, `{{fn:id}}` für Anmerkungen. Die Schlüssel stehen in `refs`.
+
+## Ansicht Foto
+
+Der Shader `photo` ergänzt unterhalb der Zellgröße eine Feinstruktur, die die Simulation nicht
+auflöst. Sie wird aus den simulierten Feldern abgeleitet und ist reiner Anzeigezustand:
+
+- **Alter:** eine eigene GPU-Textur folgt der Körperdichte mit etwa 150 Schritten Zeitkonstante
+  (`FS_AGE`, `advanceAge()`). Wo Körper ist, das Mittel aber noch niedrig, ist junge Front. Die
+  Richtung vom alten Körper zur Front ist die Flussrichtung.
+- **Struktur:** der simulierte Körper erscheint als glatte Röhre. An junger Front reicht ein Fächer
+  etwas darüber hinaus: geschlossener, gekräuselter Saum, dahinter ein Adernetz (zelluläres
+  Rauschen, entlang der Flussrichtung gestreckt) mit Löchern; im dicken Körper schimmern Adern durch.
+  Das Muster ist an der Schale verankert, es wächst mit, statt zu flimmern.
+- **Material:** Farbe nach Dicke (hellgrün, zitronengelb, dottergelb, orange in den Hauptadern aus
+  Röhrenfeld bzw. Spur), Transluzenz, kleine harte Glanzlichter, Futter als Haferflocken, Grund
+  schwarz oder Agar (Kontrollkästchen bzw. `G`), Vignette und Körnung.
+
+Die Legende sagt das ausdrücklich („prozedural ergänzt, nicht simuliert“). Kosten: etwa das Doppelte
+von Glanz.
 
 ## Abb. 2 und 3
 
