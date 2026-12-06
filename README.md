@@ -8,7 +8,7 @@ Interaktive Schleimpilz-Simulation im Browser mit vier Modellen:
 - **Kombi** – Agenten erkunden, Röhren optimieren den Transport und lenken die Agenten zurück
 
 Hintergründe: [RESEARCH.md](RESEARCH.md) · Röhrenmodell und Kopplung: [TUBES.md](TUBES.md) ·
-Biologie und Quellen: [SCIENCE.md](SCIENCE.md) · Stand und Plan: [ROADMAP.md](ROADMAP.md)
+Biologie und Quellen: [SCIENCE.md](SCIENCE.md) · Versuche: [EXPERIMENTS.md](EXPERIMENTS.md) · Stand und Plan: [ROADMAP.md](ROADMAP.md)
 
 **Start:** `index.html` im Browser öffnen – kein Build, keine Abhängigkeiten. Benötigt WebGL2.
 
@@ -26,7 +26,14 @@ Biologie und Quellen: [SCIENCE.md](SCIENCE.md) · Stand und Plan: [ROADMAP.md](R
 | **Brücke** | Plasmodium | Boisseau et al. 2016: der einzige Weg zum Futter führt über eine Brücke mit Chinin; der ungewöhnte Pilz zögert |
 | **Brücke +** | Plasmodium | derselbe Aufbau mit einem an Chinin gewöhnten Pilz: er überquert die Brücke etwa so schnell wie ohne Bitterstoff |
 | **Kälterhythmus** | Plasmodium | Saigusa et al. 2008: drei Kälteschübe im Abstand von 60 min in einer schmalen Bahn; danach bremst der Pilz von selbst, wenn der nächste fällig wäre |
+| **Licht** | Röhren | Nakagaki et al. 2007: Licht über dem geraden Weg zwischen zwei Futterquellen; das Netz nimmt den längeren, dunklen Weg |
+| **Licht −** | Röhren | Kontrolle ohne Licht: die gerade Verbindung |
 | **Leer** | – | leere Schale |
+
+Protokoll, Ergebnis und Abweichungen jedes Versuchs: [EXPERIMENTS.md](EXPERIMENTS.md).
+Das Panel **Messwerte** zeigt laufend Fläche, erkundete Fläche, Biomasse, Front-Geschwindigkeit
+und die Netzmaße nach Tero et al. 2010 (Kosten und Umweg gegen den minimalen Spannbaum,
+Ausfallsicherheit).
 
 Jedes Szenario wird aus einem **Seed** gebaut, und auch der Lauf ist damit reproduzierbar. Der Seed
 steht in der Adresse (z. B. `index.html#maze-1234`), so dass sich ein Lauf weitergeben lässt.
@@ -76,6 +83,7 @@ Auswertungs-Skripte für längere Versuchsreihen liegen in `tools/` (siehe [ROAD
 ## Dateien
 - `sim.js` – Simulation (ohne DOM, auch in Node testbar)
 - `tubes.js` – Röhrennetz: Gitter, PCG-Löser, Röhrenanpassung, Kopplung
+- `metrics.js` – Messwerte und Netzmaße (Tero 2010) für das Laborpanel, ohne DOM
 - `scenarios.js` – Szenarien (Labyrinth, Tokio, Voronoi …) mit Seed
 - `render.js` – WebGL2-Darstellung (Shader für Pixel, Körper, Glanz und Schema)
 - `content.js` – alle Texte und Bedienelemente (Beschriftung, Symbol, Einheit getrennt)

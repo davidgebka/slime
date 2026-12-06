@@ -277,3 +277,10 @@ footer kbd { margin: 0; color: var(--text); }
 .chart-table th { color: var(--text-dim); border-bottom: 1px solid var(--line-hi); }
 .chart-table .csv { margin-top: 4px; }
 #interval-slot .param { margin-top: 8px; }
+
+/* ---- measurements ---------------------------------------------------------- */
+.measures { display: grid; gap: 4px; margin: 0 0 6px; }
+.measures div { display: flex; justify-content: space-between; gap: 6px; font-size: 10px; letter-spacing: 0.06em; }
+.measures div[hidden] { display: none; }
+.measures dt { color: var(--text-dim); text-transform: uppercase; }
+.measures dd { margin: 0; color: var(--text-hi); font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -290,6 +290,22 @@
       for (let x = Math.round(3 * mm); x < 15 * mm; x++) if (rng() < 0.6) sim.addAgent(x + rng(), y + rng(), rng() * Math.PI * 2);
   }
 
+  // Nakagaki et al. 2007: a plasmodium spread over a whole agar sheet links two food sources.
+  // Light over part of the sheet weakens the tubes there; the network settles on a path that
+  // avoids the light at the price of a longer route (minimum-risk path). The light is a
+  // disc on the straight line between the foods, a little off centre so one detour is shorter
+  function buildRisk(lit) {
+    return function (sim, rng) {
+      const W = sim.W, H = sim.H, cx = W / 2, cy = H / 2, m = Math.min(W, H);
+      const fr = Math.max(3, m * 0.03), dx = Math.min(W * 0.32, m * 0.62);
+      disc(sim, cx - dx, cy, fr, T_FOOD);
+      disc(sim, cx + dx, cy, fr, T_FOOD);
+      if (lit) disc(sim, cx, cy + m * RISK_SHIFT, m * RISK_R, T_REPEL);
+      commit(sim);
+    };
+  }
+  const RISK_R = 0.2, RISK_SHIFT = 0.12;
+
   const SCENARIOS = [
     { id: 'dish', name: 'Petrischale', model: 'plasmodium', build: buildDish,
       text: 'pilz in der mitte, futter ringsum · beobachte, wie er das futter findet und vernetzt' },
@@ -313,6 +329,10 @@
       text: 'boisseau 2016 · derselbe aufbau, aber der pilz ist an chinin gewöhnt · er überquert die brücke früher' },
     { id: 'rhythm', name: 'Kälterhythmus', model: 'plasmodium', build: buildLane, params: { coldEvery: 60, coldCount: 3, coldDelay: 1 },
       text: 'saigusa 2008 · drei kalte, trockene phasen im abstand von 60 min bremsen den pilz · danach bremst er von selbst, wenn die nächste fällig wäre' },
+    { id: 'risk', name: 'Licht', model: 'tubes', build: buildRisk(true), params: { tdt: 0.15, lightDecay: 1 },
+      text: 'nakagaki 2007 · licht über dem direkten weg · das netz weicht auf einen längeren, dunklen weg aus' },
+    { id: 'risk-dark', name: 'Licht −', model: 'tubes', build: buildRisk(false), params: { tdt: 0.15, lightDecay: 1 },
+      text: 'kontrolle ohne licht · das netz zieht sich auf die gerade verbindung zurück' },
     { id: 'empty', name: 'Leer', model: null, build: () => {}, text: 'leere schale · baue selbst' },
   ];
 

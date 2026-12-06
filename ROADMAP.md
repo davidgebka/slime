@@ -12,10 +12,10 @@ in [TUBES.md](TUBES.md), die Oberfläche in [THEMES.md](THEMES.md).
 | 2 | Peristaltik, Pendelströmung, verzögerte Aderanpassung, Puls, ein Körper | **fertig**, auf `main` |
 | 3 | zwei Nährstoffe (Protein:Kohlenhydrat), Feuchte/Temperatur, Lebenszyklus, Bitterstoff mit Gewöhnung, Vorwegnahme | **3a Nährstoffe** (SCIENCE.md 3.3) auf `main`; **3b Umwelt und Lebenszyklus** (3.4) auf `main`; **3c Bitterstoffe und Gewöhnung** (3.5) und **3d Vorwegnahme** (3.6) auf dem Entwicklungszweig: Phase 3 fertig |
 | 4 | Signalstoff, der mit dem Strom wandert, und Gedächtnis in den Röhrendicken | **fertig** auf dem Entwicklungszweig (SCIENCE.md 3.7): Signal und Prägung ja, dauerhaftes Gedächtnis nach dem Reiz noch nicht |
-| 5+6 | Laborpanel mit Messwerten und Netzkennzahlen, Versuchs-Szenarien, Doku | offen |
+| 5+6 | Laborpanel mit Messwerten und Netzkennzahlen, Versuchs-Szenarien, Doku | **fertig** auf dem Entwicklungszweig (SCIENCE.md 3.8, [EXPERIMENTS.md](EXPERIMENTS.md)): Messwerte-Panel, Netzmaße nach Tero 2010, Szenario Licht nach Nakagaki 2007 |
 
 Zweige: `main` = Phasen 1–3 plus Theme-Schicht (über GitHub Pages online).
-`claude/slime-mold-simulation-oubx0n` = zusätzlich Phase 4.
+`claude/slime-mold-simulation-oubx0n` = zusätzlich Phasen 5 und 6.
 
 Hinweis zu den Tests: `test/run.js` setzt jetzt auch den Zufall von `sim.js` fest
 (`setSeed(12345)`). Vorher liefen die Tests ohne Szenario mit echtem Zufall, und der Test
@@ -123,7 +123,7 @@ Die Varianten bleiben als Parameter erhalten (`holds()`, `holdsMove()` in `sim.j
 - Die Falle braucht mit einem Stück Körper bis 33 h; eine Regel, die den Körper beim Zug in
   zwei Richtungen teilt, ohne das Schalennetz zu zerlegen, wäre biologisch interessant.
 
-## Phasen 4–6 (Plan)
+## Phasen 4–6
 
 Phase 3 ist fertig (SCIENCE.md 3.3–3.6). Noch offen daraus: der Wachstumseinbruch bei sehr
 viel Zucker, Hitzetod, tägliches Gewöhnungstraining über Tage als Szenario.
@@ -131,11 +131,13 @@ viel Zucker, Hitzetod, tägliches Gewöhnungstraining über Tage als Szenario.
 - **4 – Signal und Gedächtnis**: umgesetzt (SCIENCE.md 3.7). Offen: ein ruhendes Netz, in
   dem die Prägung nach dem Reiz dauerhaft bleibt (heute nach etwa 1 h verschwunden); ein Szenario, das mit einem fertigen Netz
   startet (heute: Futter in der Petrischale auf eine Ader setzen).
-- **5 – Laborpanel**: Zeit, Fläche, Biomasse, Netzlänge, Tero-Kennzahlen gegen den minimalen
-  Spannbaum (Kosten, Effizienz, Ausfallsicherheit über Brücken), Geschwindigkeits-Verlauf.
-- **6 – Versuchs-Szenarien**: Diät-Wahl, periodische Kälte, Gedächtnis, Licht-Risiko-Route,
-  Gewöhnung; Doku und Bildvergleich. (Die Petrischale startet seit Phase 2 schon mit dem
-  Plasmodium.)
+- **5 – Laborpanel**: umgesetzt (SCIENCE.md 3.8). Messwerte im Panel; Netzlänge und
+  Ausfallsicherheit auch als Verlauf in Abb. 3. Offen: Messwerte als CSV mit der Zeitreihe.
+- **6 – Versuchs-Szenarien**: umgesetzt. Diät, Kälterhythmus und Brücke gab es schon, neu ist
+  Licht nach Nakagaki 2007. Jeder Versuch ist in [EXPERIMENTS.md](EXPERIMENTS.md) mit
+  Vorbild, Aufbau, Ergebnis und Abweichungen beschrieben. Offen: das Brechungsgesetz an einer
+  Licht-Grenze nachmessen; ein Gedächtnis-Szenario, das mit einem fertigen Netz startet;
+  Gewöhnungstraining über Tage.
 
 ## Werkzeuge zum Weitermachen
 

@@ -538,5 +538,69 @@ test('signal: a food stimulus softens the tubes around it, which grow at the exp
   return `signal 10 min after: strong tubes ${avg(strong).toFixed(2)}, weak ${avg(weak).toFixed(2)}; tube volume near the stimulus after 30 min ${(a * 100).toFixed(1)} % vs ${(b * 100).toFixed(1)} % without signal`;
 });
 
+// ---------------------------------------------------------------- lab measurements
+const Metrics = require('../metrics.js');
+// a tube network drawn by hand: food discs at the given points, strong tubes between them
+function handNetwork(points, links) {
+  const s = new Sim(300, 220);
+  for (const [x, y] of points) s.paint('food', x, y, 4);
+  s.setModel('tubes');
+  const tb = s.tubes;
+  tb.sync();
+  for (const d of ['E', 'S', 'SE', 'SW']) tb.D[d].fill(0);
+  const k = tb.k, GW = tb.GW, O = tb.O;
+  const set = (gx, gy, dx, dy) => {
+    const j = gy * GW + gx + O, v = 1 / s.p.gamma;
+    if (dy === 0) tb.D.E[dx > 0 ? j : j - 1] = v;
+    else if (dx === 0) tb.D.S[dy > 0 ? j : j - GW] = v;
+    else if (dx === dy) tb.D.SE[dx > 0 ? j : j - GW - 1] = v;
+    else tb.D.SW[dy > 0 ? j : j - GW + 1] = v;
+  };
+  for (const [a, b] of links) {
+    let gx = (points[a][0] / k) | 0, gy = (points[a][1] / k) | 0;
+    const tx = (points[b][0] / k) | 0, ty = (points[b][1] / k) | 0;
+    while (gx !== tx || gy !== ty) {   // straight in node steps (8 directions)
+      const ex = tx - gx, ey = ty - gy, l = Math.max(Math.abs(ex), Math.abs(ey));
+      const dx = Math.round(ex / l), dy = Math.round(ey / l);
+      set(gx, gy, dx, dy); gx += dx; gy += dy;
+    }
+  }
+  return Metrics.network(s);
+}
+test('lab: network measures (Tero 2010) are right on hand-drawn networks', () => {
+  const line = handNetwork([[60, 110], [240, 110]], [[0, 1]]);
+  assert(line.connected === 2 && Math.abs(line.cost - 1) < 0.15 && line.tolerance === 0 && Math.abs(line.detour - 1) < 0.15,
+    `straight tube: ${JSON.stringify(line)}`);
+  const P = [[70, 170], [230, 170], [150, 31]];   // equilateral, side 160
+  const ring = handNetwork(P, [[0, 1], [1, 2], [2, 0]]);
+  assert(ring.connected === 3 && Math.abs(ring.cost - 1.5) < 0.2 && ring.tolerance > 0.9 && Math.abs(ring.detour - 0.75) < 0.12,
+    `ring: ${JSON.stringify(ring)}`);
+  const tree = handNetwork(P, [[0, 1], [1, 2]]);
+  assert(Math.abs(tree.cost - 1) < 0.15 && tree.tolerance === 0, `tree: ${JSON.stringify(tree)}`);
+  const f = (v) => v.toFixed(2);
+  return `line cost ${f(line.cost)}; ring cost ${f(ring.cost)}, detour ${f(ring.detour)}, tolerance ${f(ring.tolerance)}; tree cost ${f(tree.cost)}`;
+});
+
+// Nakagaki et al. 2007: light over the straight route; the network takes a longer, dark path
+test('lab: under light the tube network takes the dark detour (minimum-risk path)', () => {
+  const run = (id) => {
+    const s = new Sim(389, 287);
+    applyScenario(s, SCENARIOS.find((x) => x.id === id), 1);
+    for (let i = 0; i < 1500; i++) s.step();
+    const tb = s.tubes, m = s.H, cy = s.H / 2 + 0.12 * m;   // the lit disc of the scenario
+    let n = 0, lit = 0;
+    for (const d of ['E', 'S', 'SE', 'SW']) for (let j = tb.O; j < tb.O + tb.G; j++) {
+      if (!tb.open[d][j] || tb.D[d][j] * s.p.gamma < Metrics.STRONG) continue;
+      n++; if (Math.hypot(tb.cx[j] - s.W / 2, tb.cy[j] - cy) < 0.2 * m) lit++;
+    }
+    return { ...Metrics.network(s), lit: lit / n };
+  };
+  const dark = run('risk-dark'), light = run('risk');
+  assert(dark.connected === 2 && dark.cost < 1.1 && dark.lit > 0.1, `control should run straight through the (dark) disc: ${JSON.stringify(dark)}`);
+  assert(light.connected === 2 && light.lit < 0.02 && light.cost > 1.15, `under light the path should avoid the disc and be longer: ${JSON.stringify(light)}`);
+  const f = (v) => v.toFixed(2);
+  return `control cost ${f(dark.cost)}, ${Math.round(dark.lit * 100)} % in the disc; light cost ${f(light.cost)}, ${Math.round(light.lit * 100)} % in the disc`;
+});
+
 console.log(failed ? `\n${failed} test(s) failed` : '\nall tests passed');
 process.exit(failed ? 1 : 0);

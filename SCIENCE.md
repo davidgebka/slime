@@ -321,6 +321,76 @@ aufgegeben, weil der Körper in der Schale sich weiter umbaut und die Adern sich
 Minute dem Fluss anpassen. Ein dauerhaftes Gedächtnis nach Kramar & Alim bräuchte ein
 ruhendes Netz, in dem dünn gewordene Röhren endgültig verschwinden; das ist offen.
 
+### 3.8 Stand Phase 5+6: Messwerte und Versuche
+
+Laborpanel „Messwerte“ (`metrics.js`, etwa einmal pro Sekunde neu berechnet):
+
+| Messwert | Bedeutung |
+|---|---|
+| Fläche | vom Körper jetzt bedeckt (mm²) |
+| Erkundet | je von der Schleimspur bedeckt (mm², Plasmodium) |
+| Biomasse | Zellen des Körpers plus Massevorrat |
+| Front | Zuwachs des Radius eines Kreises mit der erkundeten Fläche, über 20 min Simulationszeit (mm/h) |
+| Verbunden | Futterquellen im größten zusammenhängenden Stück des Röhrennetzes |
+| Netzlänge | Länge der starken Röhren (D·γ ≥ 0,2), parallele Stränge einfach gezählt (mm) |
+| Kosten | Länge dieses Netzstücks / Länge des minimalen Spannbaums (MST) der verbundenen Quellen (1.11) |
+| Umweg | mittlerer Weg zwischen zwei Quellen im Netz / derselbe Weg entlang des MST: unter 1 heißt kürzere Wege als im Baum |
+| Ausfallsicherheit | Anteil der Netzlänge, die nicht auf einer Brücke liegt (Tarjan): 0 % für einen Baum, 100 % für einen Ring |
+
+Wie gemessen wird:
+
+- Der Röhrengraph wird zuerst zu Blöcken von etwa 3 mm zusammengefasst. Jeder Block steht im
+  Schwerpunkt seiner Röhrenknoten.
+- Zwei Nachbarblöcke, deren Schwerpunkte näher als ein halber Block beieinander liegen,
+  verschmelzen. Sonst würde eine dicke Röhre auf einer Blockgrenze als Leiter doppelt zählen.
+- Erst dann werden Längen, Wege und Brücken gemessen. Ohne diese Vergröberung zählen dicke
+  Röhren, die mehrere Gitterreihen breit sind, als viele Schleifen.
+
+Test an Hand-Netzen:
+
+| Netz | Kosten | Umweg | Ausfallsicherheit |
+|---|---|---|---|
+| gerade Röhre | 0,99 | – | 0 |
+| Ring durch drei Quellen | 1,51 | 0,72 | 1,00 |
+| Baum | 1,00 | – | 0 |
+
+Sollwerte: Ring 1,5 und 0,75.
+
+Messläufe:
+
+- **Tokio** (Röhren, 584×430, 5000 Schritte; ohne Zufall, darum für jeden Seed gleich):
+  - 27/27 Städte verbunden;
+  - Kosten 2,23, Umweg 0,60, Ausfallsicherheit 89 %.
+- **Petrischale** (389×287, 12 000 Schritte ≈ 14 h, Seeds 1–3):
+
+  | Seed | verbunden | Kosten | Umweg | Ausfallsicherheit |
+  |---|---|---|---|---|
+  | 1 | 3/6 | 2,20 | 1,51 | 20 % |
+  | 2 | 3/5 | 1,50 | 1,28 | 22 % |
+  | 3 | 3/4 | 5,25 | 1,12 | 70 % |
+
+  - Die Zahl der Quellen sinkt, weil aufgefressenes Futter verschwindet.
+  - Die Werte streuen stark. Bei Seed 3 hängen drei nahe Quellen an einem großen Ring, der
+    auch leere Teile der Schale umschließt.
+  - Das Plasmodium baut sich in der Schale weiter um und bleibt kein ruhendes Netz wie bei
+    Tero et al. Die Netzmaße beschreiben darum einen Augenblick.
+
+Die Zahlen sind untereinander vergleichbar, aber nicht mit den Werten von Tero et al. 2010.
+Dort wurde auf einem Graphen aus Knoten und Kanten gemessen, und als Bezug dienten die
+Effizienz des vollständigen Graphen und ein anderes Maß für die Ausfallsicherheit (Anteil
+der Kanten, deren Ausfall Quellen trennt). Ein strenger Zahlenvergleich mit dem Bahnnetz ist
+deshalb nicht möglich.
+
+Neues Versuchs-Szenario **Licht** und Kontrolle **Licht −** nach Nakagaki et al. 2007
+(*Phys. Rev. Lett.* 99:068104):
+
+- Aufbau: eine beleuchtete Scheibe auf der geraden Verbindung zweier Futterquellen, etwas aus
+  der Mitte gerückt.
+- Test (389×287, Seed 1, 1500 Schritte):
+  - ohne Licht Kosten 0,93; 39 % der starken Röhren liegen in der (dunklen) Scheibe;
+  - mit Licht Kosten 1,35; keine starke Röhre in der Scheibe, das Netz geht oben herum.
+- Abweichungen und die übrigen Versuche: [EXPERIMENTS.md](EXPERIMENTS.md).
+
 ## 4. Quellen (Links)
 
 - Reid et al. 2012, PNAS: https://pmc.ncbi.nlm.nih.gov/articles/PMC3491460

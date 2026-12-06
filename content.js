@@ -10,7 +10,7 @@
     sections: {
       scenario: 'Szenario', model: 'Modell', tools: 'Werkzeug', view: 'Ansicht',
       sim: 'Simulation', tubes: 'Röhren', bio: 'Biologie', env: 'Umwelt', agents: 'Verhalten', grid: 'Raster',
-      analysis: 'Auswertung',
+      analysis: 'Auswertung', measure: 'Messwerte',
     },
 
     // color: CSS variable of the active theme
@@ -147,6 +147,8 @@
       bridge: { note: 'Boisseau 2016 · der Weg zum Futter führt über eine Brücke mit Chinin · der Pilz zögert lange' },
       'bridge-trained': { note: 'Boisseau 2016 · derselbe Aufbau, aber der Pilz ist an Chinin gewöhnt · er überquert die Brücke früher' },
       'trap-coated': { note: 'Reid 2012 · dieselbe Falle auf schleimbeschichtetem Agar: das Gedächtnis ist überdeckt, der Pilz irrt länger umher' },
+      risk: { note: 'Nakagaki 2007 · Licht über dem direkten Weg schwächt die Röhren · das Netz nimmt den längeren, dunklen Weg' },
+      'risk-dark': { note: 'Kontrolle ohne Licht · das Netz zieht sich auf die gerade Verbindung zurück' },
       empty: { note: 'Leere Schale · baue selbst' },
     },
 
@@ -165,7 +167,7 @@
 
     // keyboard help: [keys, label]; a key pair is a range
     keys: [
-      [['1', '6'], 'Werkzeug'], [['leer'], 'Pause'], [['M'], 'Ansicht'], [['T'], 'Modell'],
+      [['1', '8'], 'Werkzeug'], [['leer'], 'Pause'], [['M'], 'Ansicht'], [['T'], 'Modell'],
       [['N'], 'Würfeln'], [['[', ']'], 'Pinsel', 'pair'], [[], 'Rechtsklick radiert'],
     ],
 
@@ -174,6 +176,25 @@
       fps: 'FPS', step: 'Schritt', paused: 'pausiert', diet: 'Eiweiß', hungry: 'hungrig',
       stage: { sclerotium: 'Sklerotium', sporangia: 'Sporangien' },
       habit: 'gewöhnt', bitter: ['Chinin', 'Koffein'], cold: 'Kälteschub', expect: 'erwartet Kälte',
+    },
+
+    // laboratory measurements (metrics.js), refreshed about once a second. Network measures
+    // after Tero et al. 2010: the strong tubes between the food sources against the minimum
+    // spanning tree (MST) of the sources
+    measures: {
+      rows: [
+        { k: 'area', label: 'Fläche', unit: 'mm²', digits: 0, title: 'vom Zellkörper jetzt bedeckt' },
+        { k: 'explored', label: 'Erkundet', unit: 'mm²', digits: 0, title: 'je von der Schleimspur bedeckt', bio: true },
+        { k: 'biomass', label: 'Biomasse', unit: 'Zellen', digits: 0, title: 'Zellkörper und Massevorrat', bio: true },
+        { k: 'speed', label: 'Front', unit: 'mm/h', digits: 1, title: 'Wachstum des Radius der erkundeten Fläche', bio: true },
+        { k: 'connected', label: 'Verbunden', title: 'Futterquellen in einem zusammenhängenden Röhrennetz', net: true },
+        { k: 'length', label: 'Netzlänge', unit: 'mm', digits: 0, title: 'Länge der starken Röhren, parallele Stränge einfach gezählt', net: true },
+        { k: 'cost', label: 'Kosten', unit: '× MST', digits: 2, title: 'Netzlänge geteilt durch den minimalen Spannbaum der Quellen', net: true },
+        { k: 'detour', label: 'Umweg', unit: '× MST', digits: 2, title: 'mittlerer Weg zwischen zwei Quellen, verglichen mit dem Weg entlang des Spannbaums', net: true },
+        { k: 'tolerance', label: 'Ausfallsicherheit', unit: '%', digits: 0, scale: 100, title: 'Anteil der Netzlänge, dessen Ausfall das Netz nicht zerteilt', net: true },
+      ],
+      none: '–',
+      note: 'Netzmaße nach Tero et al. 2010 · Kosten 1 = so kurz wie der Spannbaum · Ausfallsicherheit 0 % = ein Baum, 100 % = jede Röhre hat einen Umweg',
     },
 
     // ---- article theme ---------------------------------------------------
@@ -230,6 +251,18 @@
           title: 'Kontrollversuch: nur zuckerreiches Futter',
           abstract: 'Derselbe Aufbau wie im Diät-Versuch, aber alle Futterstellen sind zuckerreich. Die Kost bleibt einseitig, und das Plasmodium wächst deutlich schlechter.[[dussutour2010]]',
           caption: 'Einseitige Kost',
+        },
+        risk: {
+          subject: 'Biophysik',
+          title: 'Der Weg mit dem geringsten Risiko',
+          abstract: 'Nakagaki et al. beleuchteten einen Teil eines Agarfeldes, auf dem ein Plasmodium zwei Futterquellen verband. Licht schadet dem Plasmodium; die verbindende Röhre verlief im Licht kürzer, als es der gerade Weg verlangt hätte, und umso kürzer, je heller das Licht war. Das Netz fand den Weg, der das Risiko entlang der Strecke klein hält, auf Kosten eines längeren Weges.[[nakagaki2007]] Hier liegt eine beleuchtete Scheibe auf der geraden Verbindung, etwas aus der Mitte gerückt; im Licht zerfallen die Röhren schneller.[[tero2007]] Die Messwerte zeigen, wie viel länger als der gerade Weg das Netz wird.',
+          caption: 'Ein Röhrennetz weicht dem Licht aus',
+        },
+        'risk-dark': {
+          subject: 'Biophysik',
+          title: 'Kontrolle: zwei Futterquellen im Dunkeln',
+          abstract: 'Derselbe Aufbau wie im Licht-Versuch, aber ohne Beleuchtung. Das Röhrennetz zieht sich auf die gerade Verbindung der beiden Futterquellen zurück; die Kosten liegen nahe beim minimalen Spannbaum.[[nakagaki2007,tero2007]]',
+          caption: 'Zwei Futterquellen im Dunkeln',
         },
         rhythm: {
           subject: 'Biophysik',
@@ -304,8 +337,10 @@
           habit: 'Gewöhnung an Chinin (%)',
           activity: 'Aktivität (%)',
           signal: 'Signalstoff in den Adern (Mittel, %)',
+          length: 'Länge des Röhrennetzes (mm)',
+          tolerance: 'Ausfallsicherheit des Netzes (%)',
         },
-        short: { body: 'Zellkörper', agents: 'Agenten', sources: 'Quellen', reserve: 'Vorrat', diet: 'Eiweiß', habit: 'Gewöhnung', activity: 'Aktivität', signal: 'Signal' },
+        short: { body: 'Zellkörper', agents: 'Agenten', sources: 'Quellen', reserve: 'Vorrat', diet: 'Eiweiß', habit: 'Gewöhnung', activity: 'Aktivität', signal: 'Signal', length: 'Netzlänge', tolerance: 'Ausfallsich.' },
         axis: { hours: 'Zeit (h)', steps: 'Schritte' },
         table: 'Daten als Tabelle', csv: 'CSV herunterladen', time: 'Zeit', step: 'Schritt',
       },
@@ -342,6 +377,7 @@
       tero2010: { authors: ['Tero, A.', 'Takagi, S.', 'Saigusa, T.', 'Ito, K.', 'Bebber, D. P.', 'Fricker, M. D.', 'Yumiki, K.', 'Kobayashi, R.', 'Nakagaki, T.'], title: 'Rules for biologically inspired adaptive network design', journal: 'Science', volume: '327', pages: '439–442', year: 2010, url: 'https://pubmed.ncbi.nlm.nih.gov/20093467/' },
       tero2007: { authors: ['Tero, A.', 'Kobayashi, R.', 'Nakagaki, T.'], title: 'A mathematical model for adaptive transport network in path finding by true slime mold', journal: 'J. Theor. Biol.', volume: '244', pages: '553–564', year: 2007, url: 'https://www.iasi.cnr.it/~vbonifaci/semcn/Tero2007.pdf' },
       nakagaki2000: { authors: ['Nakagaki, T.', 'Yamada, H.', 'Tóth, Á.'], title: 'Maze-solving by an amoeboid organism', journal: 'Nature', volume: '407', pages: '470', year: 2000, url: 'https://ui.adsabs.harvard.edu/abs/2000Natur.407..470N/abstract' },
+      nakagaki2007: { authors: ['Nakagaki, T.', 'Iima, M.', 'Ueda, T.', 'Nishiura, Y.', 'Saigusa, T.', 'Tero, A.', 'Kobayashi, R.', 'Showalter, K.'], title: 'Minimum-risk path finding by an adaptive amoebal network', journal: 'Phys. Rev. Lett.', volume: '99', pages: '068104', year: 2007, url: 'https://doi.org/10.1103/PhysRevLett.99.068104' },
       jones2010: { authors: ['Jones, J.'], title: 'Characteristics of pattern formation and evolution in approximations of *Physarum* transport networks', journal: 'Artif. Life', volume: '16', pages: '127–153', year: 2010, url: 'https://uwe-repository.worktribe.com/output/980579' },
       jonesAdamatzky2015: { authors: ['Jones, J.', 'Adamatzky, A.'], title: 'Slime mould inspired generalised Voronoi diagrams with repulsive fields', preprint: 'https://arxiv.org/abs/1503.06973', year: 2015 },
       boussard2019: { authors: ['Boussard, A.', 'Delescluse, J.', 'Pérez-Escudero, A.', 'Dussutour, A.'], title: 'Memory inception and preservation in slime moulds: the quest for a common mechanism', journal: 'Phil. Trans. R. Soc. B', volume: '374', pages: '20180368', year: 2019, url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6553583' },

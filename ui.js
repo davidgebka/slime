@@ -140,6 +140,12 @@
     <div id="extra-slot"></div>
   </section>
 
+  <section id="measure-section">
+    <h2>${esc(S.measure)}</h2>
+    <dl id="measures" class="measures">${C.measures.rows.map((r) => `<div data-k="${r.k}" title="${esc(r.title)}"><dt>${esc(r.label)}</dt><dd>${esc(C.measures.none)}</dd></div>`).join('')}</dl>
+    <p class="dim small note">${esc(C.measures.note)}</p>
+  </section>
+
   <section id="grid-section">
     <h2>${esc(S.grid)}</h2>
     <div class="seg" id="scale">${C.scales.map((s) => `<button data-scale="${s}">${s}px</button>`).join('')}</div>

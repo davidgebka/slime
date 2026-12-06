@@ -14,6 +14,8 @@
   const Themes = window.PhysarumThemes, { THEMES } = Themes;
   const Article = window.PhysarumArticle;
   // numbers in the active theme's typesetting (the article theme writes 1,5 and 10 000)
+  const tracker = window.PhysarumMetrics.tracker(1200);
+  let measureT = -1e9;
   const fmtNum = (v) => theme.decimal === ',' ? Article.num(v) : String(v);
   const TOOLS = C.tools;
   const MODEL_NOTES = Object.fromEntries(C.models.map((m) => [m.id, m.note]));
@@ -62,6 +64,7 @@
     state.scenario = sc.id; state.seed = seed;
     applyScenario(sim, sc, seed);
     if (figures) { figures.setSim(sim, sc.model || state.model); figures.reset(); }
+    measureT = -1e9; tracker.reset();
     const m = sc.model || state.model;
     if (uiReady) setModel(m); else { state.model = m; sim.setModel(m); }
     if (m === 'tubes') sim.tubes.resetLattice();
@@ -312,6 +315,21 @@
 
   // ---- loop -------------------------------------------------------------
   let frames = 0, fps = 0, lastT = performance.now(), simMs = 0, statusT = 0;
+  // ---- laboratory measurements (metrics.js), about once a second ----------
+  function updateMeasures() {
+    const m = tracker.update(sim), M = C.measures;
+    const bio = sim.model === 'plasmodium', net = sim.model !== 'agents';
+    for (const r of M.rows) {
+      const el = document.querySelector(`#measures [data-k="${r.k}"]`);
+      if (!el) continue;
+      el.hidden = (r.bio && !bio) || (r.net && !net) || (r.k === 'area' && sim.model === 'tubes');
+      let v = m[r.k], txt = M.none;
+      if (r.k === 'connected') txt = m.sources ? `${m.connected}/${m.sources}` : M.none;
+      else if (Number.isFinite(v) && !(r.net && r.k !== 'length' && m.connected < 2)) txt = UI.formatValue(r, v * (r.scale || 1));
+      const dd = el.querySelector('dd');
+      if (dd.textContent !== txt) dd.textContent = txt;
+    }
+  }
   const status = $('#status');
   const pad = (n, l) => String(n).padStart(l, '0');
   // simulated time of the calibrated plasmodium model
@@ -350,6 +368,7 @@
     if (articleDirty && theme.article) { articleDirty = false; renderArticle(); }
     frames++;
     if (now - lastT > 500) { fps = Math.round(frames * 1000 / (now - lastT)); frames = 0; lastT = now; }
+    if (now - measureT > 1000) { measureT = now; updateMeasures(); }
     if (now - statusT > 250) {
       statusT = now;
       const L = C.status;
