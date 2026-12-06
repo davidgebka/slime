@@ -67,6 +67,13 @@
     foodYield: 6,      // biomass (agents) gained per unit of food eaten
     metab: 0.00001,    // reserve burnt per agent and step (maintenance; starves over days)
     recycle: 0.998,    // share of a resorbed agent's mass returned to the reserve
+    // signal and tube memory (Alim et al. 2017; Kramar & Alim 2021): food under the body
+    // releases a substance that softens the tube walls; the flow spreads it along the tubes
+    sigEmit: 0.5,      // release per minute at a covered food node (saturates at 1)
+    sigHalfLife: 10,   // minutes
+    sigDisp: 0.15,     // spreading along a tube per unit of its (filtered) flux: Taylor dispersion
+    sigGrow: 2.5,      // widening of softened tubes at the expense of the others (saturating)
+    sigPump: 1,        // softened tubes contract more strongly
     // bitter substances on the agar (quinine, caffeine): contact repellents without harm.
     // The plasmodium takes them up; what it holds inside dulls the aversion (habituation,
     // Boisseau et al. 2016; the memory is the absorbed substance, Boussard et al. 2019)
@@ -149,6 +156,7 @@
       this.wallVersion = 0; // walls changed
       this.model = 'agents'; // 'agents' | 'tubes' | 'combined' | 'plasmodium'
       this.tube = new Float32Array(N); // tube thickness on the fine grid (rendering + coupling)
+      this.tubeSig = new Float32Array(N); // signal in the tubes on the fine grid (rendering)
       this.mucus = new Float32Array(N); // extracellular slime left on the agar (0..1)
       this.chemOpen = new Float32Array(N).fill(1); // like open, but barriers let chemicals pass
       this.mucusVersion = 0;

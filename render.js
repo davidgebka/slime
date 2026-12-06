@@ -51,8 +51,10 @@ void main() {
 precision highp float;
 in vec2 vUv;
 out vec4 o;
-uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus, uFoodP, uSpore, uBitter;
-uniform vec3 cQuinine, cCaffeine;
+uniform sampler2D uOcc, uTrail, uType, uFood, uChem, uBlur, uTube, uMucus, uFoodP, uSpore, uBitter, uSig;
+uniform vec3 cQuinine, cCaffeine, cSignal;
+// wall-softening signal carried in the tubes (Alim et al. 2017): 0..1
+float signalAt(vec2 uv) { return texture(uSig, uv).r; }
 // food colour by protein share (Dussutour et al. 2010): balanced food (P:C 2:1) keeps the
 // theme's food colour, protein-rich food turns amber, carbohydrate-rich food cool white
 vec3 foodTint(vec3 c, vec2 uv) {
@@ -145,7 +147,7 @@ vec3 pixelMode(vec2 uv) {
   float a = (occ > 0.0 ? 1.0 : (1.0 - exp(-texelFetch(uTrail, c, 0).r * 0.04)) * 0.55) * uAgentVis;
   float tb = texelFetch(uTube, c, 0).r;
   a = max(a, min(1.0, tb * uTubeVis * (1.0 + 0.35 * wave((vec2(c) + 0.5) / uSim))));
-  return mix(col, cSlime, a);
+  return mix(mix(col, cSlime, a), cSignal, min(1.0, tb * 2.0) * signalAt((vec2(c) + 0.5) / uSim) * 0.7);
 }
 
 vec3 bodyMode(vec2 uv) {
@@ -163,7 +165,8 @@ vec3 bodyMode(vec2 uv) {
   float k = smoothstep(0.06, 0.2, d);
   float rim = k * (1.0 - k) * 4.0;
   float a = min(1.0, k * (0.32 + 0.6 * min(1.0, d * 1.6)) + rim * 0.4);
-  return mix(col, cSlime, a);
+  float tg = min(1.0, bilin(uTube, uv) * 2.0) * signalAt(uv);
+  return mix(mix(col, cSlime, a), cSignal, tg * 0.6 * a);
 }
 
 // ---------------------------------------------------------------- gloss
@@ -293,6 +296,7 @@ vec3 glossMode(vec2 uv) {
     vec3 deep = cSlime * vec3(0.72, 0.80, 0.38);
     vec3 albedo = mix(pale, deep, smoothstep(0.0, 1.0, thick));
     albedo = mix(albedo, deep * 0.85, vein * 0.35);
+    albedo = mix(albedo, cSignal, min(1.0, bilin(uTube, uv) * 2.0) * signalAt(uv) * 0.6);   // signal glows in the veins
     albedo *= 0.93 + 0.12 * grain;
 
     float ndl = dot(n, Ln);
@@ -372,7 +376,7 @@ vec3 schemaMode(vec2 uv) {
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) tb += bilin(uTube, uv + vec2(i, j) * e1);
   tb *= min(1.0, uTubeVis) / 9.0;
   float taa = fwidth(tb) + 1e-4;
-  col = mix(col, cInk, smoothstep(0.35 - taa, 0.35 + taa, tb));
+  col = mix(col, mix(cInk, cSignal, smoothstep(0.1, 0.5, signalAt(uv))), smoothstep(0.35 - taa, 0.35 + taa, tb));
 
   // walls: diagonal hatching inside an ink outline
   {
@@ -467,7 +471,7 @@ void main() {
         cRepel: col('--repel', '#6aa6d8'), cWall: col('--wall', '#2c3036'), cWallEdge: col('--wall-edge', '#474e57'),
         cGround: col('--ground', '#000000'), cPaper: col('--paper', '#ffffff'), cInk: col('--ink', '#1b1b1b'),
         cSpore: col('--spore', '#2b2320'),
-        cQuinine: col('--quinine', '#9d86d8'), cCaffeine: col('--caffeine', '#b98a5e'),
+        cQuinine: col('--quinine', '#9d86d8'), cCaffeine: col('--caffeine', '#b98a5e'), cSignal: col('--signal', '#fff1a8'),
       };
       this.cSclerotium = col('--sclerotium', '#b5682c');
     }
@@ -500,6 +504,7 @@ void main() {
         foodP: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.NEAREST),
         spore: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
         bitter: this.texture(gl.RG8, gl.RG, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
+        sig: this.texture(gl.R8, gl.RED, gl.UNSIGNED_BYTE, W, H, gl.LINEAR),
         a: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR, true),
         b: this.texture(rt[0], gl.RGBA, rt[1], W, H, gl.LINEAR),
       };
@@ -514,7 +519,7 @@ void main() {
       this.fbA = fb(this.tex.a); this.fbB = fb(this.tex.b);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.uploaded = -1; // sim.version last uploaded
-      this.mucusUploaded = -1; this.foodPUploaded = -1; this.sporeUploaded = -1; this.bitterUploaded = -1;
+      this.mucusUploaded = -1; this.foodPUploaded = -1; this.sporeUploaded = -1; this.bitterUploaded = -1; this.sigLive = true;
       this.blurred = -1;  // sim.version last blurred
     }
 
@@ -591,6 +596,14 @@ void main() {
           this.foodPUploaded = s.mapVersion;
         }
         this.upload(T.tube, gl.RED, gl.FLOAT, s.tube);
+        const tsig = s.tubes && s.model === 'plasmodium' && (s.tubes.sigAny || s.tubes.sigShown);
+        if (tsig || this.sigLive) {   // the signal changes with every tube update
+          const n = s.tubeSig.length, g8 = this.sig8 && this.sig8.length === n ? this.sig8 : (this.sig8 = new Uint8Array(n));
+          const ts = s.tubeSig;
+          if (tsig) for (let i = 0; i < n; i++) g8[i] = ts[i] * 255; else g8.fill(0);
+          this.upload(T.sig, gl.RED, gl.UNSIGNED_BYTE, g8);
+          this.sigLive = tsig;
+        }
         if (s.bitter && s.bitterVersion !== this.bitterUploaded) {
           const n = s.bitter[0].length, b8 = this.bitter8 && this.bitter8.length === 2 * n ? this.bitter8 : (this.bitter8 = new Uint8Array(2 * n));
           const q = s.bitter[0], c = s.bitter[1];
@@ -635,7 +648,7 @@ void main() {
       gl.useProgram(P.p);
       this.bind(P, 'uOcc', 0, T.occ); this.bind(P, 'uTrail', 1, T.trail); this.bind(P, 'uType', 2, T.type); this.bind(P, 'uFood', 5, T.food);
       this.bind(P, 'uChem', 3, T.chem); this.bind(P, 'uBlur', 4, T.a); this.bind(P, 'uTube', 6, T.tube);
-      this.bind(P, 'uMucus', 7, T.mucus); this.bind(P, 'uFoodP', 8, T.foodP); this.bind(P, 'uSpore', 9, T.spore); this.bind(P, 'uBitter', 10, T.bitter);
+      this.bind(P, 'uMucus', 7, T.mucus); this.bind(P, 'uFoodP', 8, T.foodP); this.bind(P, 'uSpore', 9, T.spore); this.bind(P, 'uBitter', 10, T.bitter); this.bind(P, 'uSig', 11, T.sig);
       this.visibility(P);
       gl.uniform2f(P.u.uSim, W, H);
       gl.uniform1i(P.u.uMode, mode);

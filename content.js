@@ -35,6 +35,7 @@
     // tool hints that differ per model
     modelHints: {
       tubes: { seed: 'Röhrengitter auffüllen', erase: 'Röhren durchtrennen · entfernt alles' },
+      plasmodium: { food: 'Zucker · lockt an, nährt · auf eine Ader gesetzt, schickt es einen Signalstoff durchs Netz, der die Adern weitet' },
     },
 
     views: [
@@ -95,6 +96,12 @@
         { k: 'uptake', label: 'Aufnahme des Bitterstoffs', min: 0.5, max: 48, step: 0.5, unit: 'h' },
         { k: 'habitForget', label: 'Halbwertszeit der Gewöhnung', min: 1, max: 96, step: 1, unit: 'h' },
         { k: 'mixTime', label: 'Durchmischung im Körper', min: 0.1, max: 12, step: 0.1, unit: 'h' },
+        // signal and tube memory (Phase 4)
+        { k: 'sigEmit', label: 'Signal aus Futter', min: 0, max: 2, step: 0.05, unit: '/min' },
+        { k: 'sigHalfLife', label: 'Halbwertszeit des Signals', min: 1, max: 60, step: 1, unit: 'min' },
+        { k: 'sigDisp', label: 'Signal reist mit dem Strom', min: 0, max: 0.5, step: 0.01 },
+        { k: 'sigGrow', label: 'Weichmacher weitet Adern', min: 0, max: 5, step: 0.1 },
+        { k: 'sigPump', label: 'Weichmacher verstärkt Pumpen', min: 0, max: 4, step: 0.1 },
         // peristalsis and vein adaptation (Phase 2)
         { k: 'pump', label: 'Pumpstärke', min: 0, max: 4, step: 0.1 },
         { k: 'foodPump', label: 'Pumpen auf Futter', min: 0, max: 10, step: 0.5 },
@@ -256,7 +263,7 @@
         },
       },
       models: {
-        plasmodium: 'Das Modell Plasmodium koppelt Agenten und Röhrennetz und ergänzt eigene Regeln: Die Front meidet die eigene Schleimspur,[[reid2012]] Wachstum und Futter bilanzieren einen gemeinsamen Massevorrat, und der hintere Körper wird auf altem Schleim abgebaut, sodass der Körper wandert. Der Körper pumpt selbst: Eine peristaltische Kontraktionswelle mit der Periode *T* und einer Wellenlänge von etwa einer Körperlänge treibt eine Pendelströmung durch das Netz, auf Futter kontrahiert er stärker.[[alim2013]] Die Adern passen ihre Dicke dem mittleren Fluss an, aber mit einer Verzögerung *τ* von etwa zwei Minuten.[[marbach2023]] Nährstoffe tragen nur Adern, die mit Futter verbunden sind. Futter hat einen Eiweißanteil; der Körper wächst am besten bei Eiweiß zu Kohlenhydrat 2 : 1 und nimmt von dem Futter mehr auf, dessen Nährstoff seiner Kost gerade fehlt.[[dussutour2010]] Bitterstoffe wie Chinin und Koffein meidet er bei Berührung. Er nimmt sie aber auf, und was er im Inneren trägt, dämpft die Abneigung gegen genau diesen Stoff;[[boisseau2016]][[boussard2019]] der Stoff verteilt sich mit der Plasmaströmung im Körper und geht beim Verschmelzen auf den anderen Teil über.[[vogel2016]] Der Körper bleibt ein Stück: Bewegung und Abbau dürfen ihn nicht zerschneiden, nur Schleifen ohne versorgende Ader reißen.[[tero2010]] Wärme beschleunigt alles, was der Körper tut, Kälte und trockene Luft bremsen es.{{fn:env}} Trocknet die Schale aus, wird es kalt oder hungert der Körper lange im Dunkeln, verhärtet er zu einem ruhenden Sklerotium, das bei feuchter, milder Luft wieder erwacht. Hat er lange gehungert und fällt dann Licht auf ihn, bildet er unumkehrbar gestielte Sporangien.[[daniel1962]] Kommen kalte, trockene Phasen in festem Abstand, lernt er den Takt: Eine Bank von Oszillatoren mit Perioden von 40 bis 90 min wird bei jeder Phase zurückgesetzt, die passenden werden verstärkt, und zur Zeit der nächsten erwarteten Phase bremst er von selbst; eine einzelne Phase Stunden später ruft den Takt wieder auf.[[saigusa2008]] Uhr und Maßstab sind auf eine Wanderungsgeschwindigkeit von etwa 1,5 cm/h geeicht.[[alim2018]]{{fn:calib}}{{fn:pheno}}',
+        plasmodium: 'Das Modell Plasmodium koppelt Agenten und Röhrennetz und ergänzt eigene Regeln: Die Front meidet die eigene Schleimspur,[[reid2012]] Wachstum und Futter bilanzieren einen gemeinsamen Massevorrat, und der hintere Körper wird auf altem Schleim abgebaut, sodass der Körper wandert. Der Körper pumpt selbst: Eine peristaltische Kontraktionswelle mit der Periode *T* und einer Wellenlänge von etwa einer Körperlänge treibt eine Pendelströmung durch das Netz, auf Futter kontrahiert er stärker.[[alim2013]] Die Adern passen ihre Dicke dem mittleren Fluss an, aber mit einer Verzögerung *τ* von etwa zwei Minuten.[[marbach2023]] Futter unter dem Körper setzt einen Stoff frei, der die Röhrenwände weich macht; die Pendelströmung trägt ihn entlang der Adern, und Adern mit mehr davon weiten sich auf Kosten der übrigen, sodass sich die Dickenordnung des Netzes um das Futter herum neu ordnet.[[alim2017]][[kramar2021]] Ein dauerhaftes Gedächtnis nach dem Reiz bildet das Modell noch nicht ab. Nährstoffe tragen nur Adern, die mit Futter verbunden sind. Futter hat einen Eiweißanteil; der Körper wächst am besten bei Eiweiß zu Kohlenhydrat 2 : 1 und nimmt von dem Futter mehr auf, dessen Nährstoff seiner Kost gerade fehlt.[[dussutour2010]] Bitterstoffe wie Chinin und Koffein meidet er bei Berührung. Er nimmt sie aber auf, und was er im Inneren trägt, dämpft die Abneigung gegen genau diesen Stoff;[[boisseau2016]][[boussard2019]] der Stoff verteilt sich mit der Plasmaströmung im Körper und geht beim Verschmelzen auf den anderen Teil über.[[vogel2016]] Der Körper bleibt ein Stück: Bewegung und Abbau dürfen ihn nicht zerschneiden, nur Schleifen ohne versorgende Ader reißen.[[tero2010]] Wärme beschleunigt alles, was der Körper tut, Kälte und trockene Luft bremsen es.{{fn:env}} Trocknet die Schale aus, wird es kalt oder hungert der Körper lange im Dunkeln, verhärtet er zu einem ruhenden Sklerotium, das bei feuchter, milder Luft wieder erwacht. Hat er lange gehungert und fällt dann Licht auf ihn, bildet er unumkehrbar gestielte Sporangien.[[daniel1962]] Kommen kalte, trockene Phasen in festem Abstand, lernt er den Takt: Eine Bank von Oszillatoren mit Perioden von 40 bis 90 min wird bei jeder Phase zurückgesetzt, die passenden werden verstärkt, und zur Zeit der nächsten erwarteten Phase bremst er von selbst; eine einzelne Phase Stunden später ruft den Takt wieder auf.[[saigusa2008]] Uhr und Maßstab sind auf eine Wanderungsgeschwindigkeit von etwa 1,5 cm/h geeicht.[[alim2018]]{{fn:calib}}{{fn:pheno}}',
         agents: 'Agentenmodell nach Jones[[jones2010]]: Jeder Agent tastet mit drei Sensoren die Spur vor sich ab, dreht sich zum stärksten Reiz, bewegt sich und legt Spur ab. Je nach Umgebung vermehren sich Agenten oder sterben.{{fn:pheno}}',
         tubes: 'Röhrenmodell nach Tero et al.[[tero2007]]: Auf einem Gitter fließt Protoplasma nach den Kirchhoffschen Regeln zwischen den Futterquellen. Die Leitfähigkeit einer Röhre wächst mit dem Fluss durch sie (Exponent *μ*) und zerfällt sonst (Rate *γ*); der Gesamtfluss ist *I*₀.{{fn:pheno}}',
         combined: 'Kopplung beider Modelle: Agenten erkunden die Fläche,[[jones2010]] das Röhrennetz optimiert den Transport zwischen den erreichten Quellen[[tero2007]] und lenkt die Agenten zurück auf die Röhren.{{fn:pheno}}',
@@ -272,13 +279,13 @@
       legend: {
         slime: 'gelb: Plasmodium', food: 'weiß: Futter', wall: 'grau: Barriere',
         repel: 'blau: Abstoßer (wirkt wie Licht)', poison: 'rot: Gift', mucus: 'matter Schleier: Schleimspur',
-        field: 'Hof: Duftfeld', quinine: 'violett: Agar mit Chinin', caffeine: 'braun: Agar mit Koffein',
+        field: 'Hof: Duftfeld', signal: 'hell leuchtend: Signalstoff in den Adern', quinine: 'violett: Agar mit Chinin', caffeine: 'braun: Agar mit Koffein',
       },
       legendSchema: {
         slime: 'Rasterfläche: Plasmodium', tubes: 'schwarze Linien: Röhren', food: 'schwarze Scheiben: Futter',
         wall: 'schraffiert: Barriere', repel: 'blau gestrichelt: Abstoßer (wirkt wie Licht)', poison: 'rot umrandet: Gift',
         mucus: 'grauer Ton: Schleimspur', field: 'Höhenlinien: Duftfeld, eine Linie je Verdopplung',
-        quinine: 'violett punktiert: Agar mit Chinin', caffeine: 'braun punktiert: Agar mit Koffein',
+        signal: 'rote Linien: Adern mit Signalstoff', quinine: 'violett punktiert: Agar mit Chinin', caffeine: 'braun punktiert: Agar mit Koffein',
       },
       north: 'N',
       figures: {
@@ -296,8 +303,9 @@
           diet: 'Eiweißanteil der Kost (%)',
           habit: 'Gewöhnung an Chinin (%)',
           activity: 'Aktivität (%)',
+          signal: 'Signalstoff in den Adern (Mittel, %)',
         },
-        short: { body: 'Zellkörper', agents: 'Agenten', sources: 'Quellen', reserve: 'Vorrat', diet: 'Eiweiß', habit: 'Gewöhnung', activity: 'Aktivität' },
+        short: { body: 'Zellkörper', agents: 'Agenten', sources: 'Quellen', reserve: 'Vorrat', diet: 'Eiweiß', habit: 'Gewöhnung', activity: 'Aktivität', signal: 'Signal' },
         axis: { hours: 'Zeit (h)', steps: 'Schritte' },
         table: 'Daten als Tabelle', csv: 'CSV herunterladen', time: 'Zeit', step: 'Schritt',
       },

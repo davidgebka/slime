@@ -2,7 +2,7 @@
 
 Interaktive Schleimpilz-Simulation im Browser mit vier Modellen:
 
-- **Plasmodium** – der lebende Organismus: ein Zellkörper mit Massenbilanz, Schleimspur als Gedächtnis, Pumpströmung, zwei Nährstoffen, Gewöhnung an Bitterstoffe, Vorwegnahme periodischer Kälte, Temperatur, Luftfeuchte und Licht, Sklerotium und Sporangien, physikalischem Maßstab und Uhr (in Arbeit, siehe [ROADMAP.md](ROADMAP.md))
+- **Plasmodium** – der lebende Organismus: ein Zellkörper mit Massenbilanz, Schleimspur als Gedächtnis, Pumpströmung, zwei Nährstoffen, Signalstoff und Röhrengedächtnis, Gewöhnung an Bitterstoffe, Vorwegnahme periodischer Kälte, Temperatur, Luftfeuchte und Licht, Sklerotium und Sporangien, physikalischem Maßstab und Uhr (in Arbeit, siehe [ROADMAP.md](ROADMAP.md))
 - **Agenten** – Agentenmodell nach Jones 2010, Wachstum/Schrumpfen nach Jones & Adamatzky
 - **Röhren** – adaptives Röhrennetz nach Tero et al. 2007/2010 (Fluss, Kirchhoff, Röhrenanpassung)
 - **Kombi** – Agenten erkunden, Röhren optimieren den Transport und lenken die Agenten zurück

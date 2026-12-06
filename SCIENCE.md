@@ -49,7 +49,10 @@ Original geprüft werden.
   stromabwärts, die Röhren weiten sich, und die Rangfolge der Röhrendicken ordnet sich um.
 - Diese Prägung bleibt nach dem Reiz bestehen und wirkt wie ein Gedächtnis dafür, wo Futter war.
 - Der weichmachende Stoff selbst ist noch nicht identifiziert. Seine Eigenschaften wurden aus
-  Modellen erschlossen.
+  Modellen erschlossen: wahrscheinlich ein gelöster Stoff, der mit Strom und Diffusion wandert.
+- Etwa 15 Minuten nach einem örtlichen Nährstoffreiz ändern Röhren im ganzen Netz ihre Dicke;
+  Röhren mit viel Weichmacher wachsen auf Kosten der anderen, die schrumpfen. Die Prägung ist
+  lange nach dem Füttern noch zu sehen (eine Dauer in Stunden nennen die Pressetexte nicht).
 - Quellen: Alim, Andrew, Pringle & Brenner 2017, *PNAS* 114(20):5136–5141; Kramar & Alim 2021,
   *PNAS* 118(10):e2007815118.
 
@@ -285,6 +288,38 @@ ersten ruft die Verlangsamung 60 min später wieder hervor; ohne Training nicht.
 Abweichung: Saigusa berichten den Effekt bei 60 min, nicht bei 40 und 80 min. Die Bank lernt
 jeden Abstand zwischen 40 und 90 min; warum das Original bei 40 und 80 min nichts zeigt, bildet
 das Modell nicht ab.
+
+### 3.7 Stand Phase 4: Signalstoff und Röhrengedächtnis
+
+| Regel | Umsetzung | Bezug |
+|---|---|---|
+| Freisetzung | ein Röhrenknoten mit Futter, den der Körper bedeckt, gibt Signal ab (`sigEmit` = 0,5 je Minute, sättigt bei 1) | Alim 2017 (1.5) |
+| Transport | entlang jeder Röhre proportional zu ihrem gefilterten Fluss (Taylor-Dispersion durch die Pendelströmung), schwach auch durch das übrige Plasma; nur im Körper | Alim 2017 |
+| Zerfall | Halbwertszeit `sigHalfLife` = 10 min | Annahme |
+| Weichmachen | Zuwachs `sigGrow` · (Signal − Mittel im Netz) · D/(1 + γD): Röhren mit mehr Signal als im Mittel weiten sich, die übrigen schrumpfen; der Term sättigt in D, darum läuft nichts davon | Kramar & Alim 2021 |
+| Pumpen | weiche Röhren kontrahieren stärker: Pumpamplitude × (1 + `sigPump` · Signal) | Alim 2017 |
+| Bild | Signal leuchtet hell in den Adern (Labor), rote Adern im Schema | – |
+
+Test (Petrischale 389×287, Netz nach 12 000 Schritten gereift, Reiz: Futter von 3 Zellen
+Radius auf der kräftigsten Ader abseits des Futters; Kontrolle: dasselbe Futter ohne Signal):
+nach 10 min ist das Signal auf kräftigen Röhren 2,4-mal so hoch wie auf dünnen gleich weit
+weg; nach 30 min liegen 46 % des Röhrenvolumens im Umkreis von 20 Zellen um den Reiz,
+ohne Signal 22 % (Seeds 2 und 3: etwa das Doppelte ebenso).
+
+Anteil des Röhrenvolumens um den Reiz (mit Signal / ohne), Seeds 1–3; der Reiz wird nach
+1 h entfernt:
+
+| Seed | vorher | 30 min | 1 h | 2 h | 6 h |
+|---|---|---|---|---|---|
+| 1 | 13,8 % | 50,5 / 21,6 % | 19,0 / 13,3 % | 4,1 / 3,4 % | 0,7 / 1,2 % |
+| 2 | 8,2 % | 21,8 / 11,7 % | 28,2 / 13,1 % | 2,3 / 6,2 % | 1,0 / 0,3 % |
+| 3 | 11,6 % | 12,5 / 6,2 % | 24,6 / 8,3 % | 3,5 / 9,3 % | 0,0 / 0,1 % |
+
+**Gedächtnis: nicht erreicht.** Solange der Reiz liegt, prägt er das Netz deutlich. Eine
+Stunde nach dem Entfernen ist die Prägung weg; der Bereich um den Reiz wird in beiden Läufen
+aufgegeben, weil der Körper in der Schale sich weiter umbaut und die Adern sich in etwa einer
+Minute dem Fluss anpassen. Ein dauerhaftes Gedächtnis nach Kramar & Alim bräuchte ein
+ruhendes Netz, in dem dünn gewordene Röhren endgültig verschwinden; das ist offen.
 
 ## 4. Quellen (Links)
 

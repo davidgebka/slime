@@ -241,7 +241,7 @@
     const sc = SCENARIOS.find((x) => x.id === state.scenario);
     Article.render({
       C, sc, model: state.model, view: renderer.mode, shader: renderer.views[renderer.mode], field: renderer.showField, seed: state.seed,
-      W: sim.W, H: sim.H, present: presentCells(), secPerStep: sim.secPerStep, dishMM: sim.p.dishMM,
+      W: sim.W, H: sim.H, present: presentCells(), signal: sim.model === 'plasmodium' && !!sim.tubes && !!sim.tubes.sigAny, secPerStep: sim.secPerStep, dishMM: sim.p.dishMM,
       hash: location.hash, scaleLabel: $('#scalebar span').textContent.replace(' ', '\u2009'),
       visible: { tubes: state.model !== 'agents', bio: state.model === 'plasmodium', env: state.model === 'plasmodium', agents: state.model !== 'tubes' },
     });

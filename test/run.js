@@ -497,5 +497,46 @@ test('anticipation: one spell hours later recalls the interval (one-shot recall)
   return `activity factor 60 min after the single spell ${recall.toFixed(2)} (untrained ${nr.toFixed(2)})`;
 });
 
+// ---------------------------------------------------------------- signal and tube memory
+// a matured dish network gets a small food stimulus on a strong vein, away from the food
+function stimulusRun(emit) {
+  const s = scenario('dish', 1, 389, 287);
+  s.p.sigEmit = 0;
+  for (let i = 0; i < 12000; i++) s.step();
+  let best = -1, bv = 0;
+  for (let i = 0; i < s.tube.length; i++) {
+    if (!s.occ[i] || s.tube[i] < 0.3) continue;
+    let near = false;
+    s.forDisc(i % s.W, (i / s.W) | 0, 25, (a, b, ci) => { if (s.type[ci] === T_FOOD) near = true; });
+    if (!near && s.tube[i] > bv) { bv = s.tube[i]; best = i; }
+  }
+  const x = best % s.W, y = (best / s.W) | 0;
+  s.forDisc(x, y, 3, (a, b, ci) => s.setCell(ci, T_FOOD));
+  s.sourcesDirty = true; s.mapVersion++;
+  s.p.sigEmit = emit;
+  return { s, x, y };
+}
+test('signal: a food stimulus softens the tubes around it, which grow at the expense of the others (Alim 2017, Kramar & Alim 2021)', () => {
+  const on = stimulusRun(0.5), off = stimulusRun(0);
+  const tb = on.s.tubes, n10 = Math.round(600 / on.s.secPerStep), n30 = Math.round(1800 / on.s.secPerStep);
+  for (let k = 0; k < n10; k++) { on.s.step(); off.s.step(); }
+  // after 10 min the signal has travelled further along strong tubes than through weak ones
+  const strong = [], weak = [];
+  for (let j = tb.O; j < tb.O + tb.G; j++) {
+    if (tb.cover[j] < 0.3) continue;
+    const d = Math.hypot(tb.cx[j] - on.x, tb.cy[j] - on.y);
+    if (d < 8 || d > 18) continue;
+    let dm = 0;
+    for (const dir of ['E', 'S', 'SE', 'SW']) dm = Math.max(dm, tb.D[dir][j], tb.D[dir][j - tb.off[dir]] || 0);
+    (dm * on.s.p.gamma > 0.3 ? strong : weak).push(tb.sig[j]);
+  }
+  const avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+  for (let k = n10; k < n30; k++) { on.s.step(); off.s.step(); }
+  const a = on.s.tubes.shareD(on.x, on.y, 20), b = off.s.tubes.shareD(off.x, off.y, 20);
+  assert(strong.length && weak.length && avg(strong) > 1.5 * avg(weak), `signal on strong tubes ${avg(strong).toFixed(3)} vs weak ${avg(weak).toFixed(3)}`);
+  assert(a > 1.15 * b, `tube volume near the stimulus ${(a * 100).toFixed(1)} % vs ${(b * 100).toFixed(1)} % without signal`);
+  return `signal 10 min after: strong tubes ${avg(strong).toFixed(2)}, weak ${avg(weak).toFixed(2)}; tube volume near the stimulus after 30 min ${(a * 100).toFixed(1)} % vs ${(b * 100).toFixed(1)} % without signal`;
+});
+
 console.log(failed ? `\n${failed} test(s) failed` : '\nall tests passed');
 process.exit(failed ? 1 : 0);

@@ -48,6 +48,7 @@
       if (model === 'plasmodium' && samples.some((s) => s.ate)) k.push('diet');
       if (model === 'plasmodium' && samples.some((s) => s.hab > 0)) k.push('habit');
       if (model === 'plasmodium' && samples.some((s) => s.activity !== 100)) k.push('activity');
+      if (model === 'plasmodium' && samples.some((s) => s.signal > 0)) k.push('signal');
       return k;
     }
     const calibrated = () => model === 'plasmodium';
@@ -63,6 +64,7 @@
         diet: Math.round(sim.diet * 100), ate: sim.intakeP + sim.intakeC > 1e-6,
         habit: Math.round(sim.habituation(0) * 100), hab: sim.innerAny ? 1 : 0,
         activity: sim.model === 'plasmodium' ? Math.round(sim.activity * 100) : 100,
+        signal: sim.model === 'plasmodium' && sim.tubes && sim.tubes.sigAny ? Math.round(sim.tubes.sigMean * 100) : 0,
       });
       // long runs: keep at most ~1500 points by halving the resolution
       if (samples.length > 1500) { samples = samples.filter((_, i) => i % 2 === 0); every *= 2; }

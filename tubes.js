@@ -48,6 +48,7 @@
       this.pc = new Float64Array(P); this.ps = new Float64Array(P);   // pumping pressure fields
       this.ac = new Float64Array(P); this.as = new Float64Array(P);   // pumping sources
       this.foodNode = new Uint8Array(P);
+      this.sig = new Float32Array(P); this.sigNext = new Float32Array(P);   // wall-softening signal per node
       this.pumpTurn = 0;
       this.lo = this.O; this.hi = this.O + this.G;   // solver row range
       this.nodeFed = new Uint8Array(P);   // node belongs to a piece of the network that touches food
@@ -174,7 +175,7 @@
       }
     }
     resetLattice() { this.sync(); this.fill(1); this.splat(); }
-    clear() { this.fill(0); for (const d of DIRS) this.F[d].fill(0); this.sim.tube.fill(0); }
+    clear() { this.fill(0); for (const d of DIRS) this.F[d].fill(0); this.sig.fill(0); this.sim.tube.fill(0); this.sim.tubeSig.fill(0); }
 
     // set D on every edge touching a node inside the disc
     paintDisc(cx, cy, r, value) {
@@ -302,7 +303,7 @@
       for (let j = O; j < e; j++) {
         const c = cover[j];
         if (c < 0.05) { ac[j] = as[j] = 0; continue; }
-        const A = c * (1 + p.foodPump * food[j]);
+        const A = c * (1 + p.foodPump * food[j]) * (1 + p.sigPump * this.sig[j]);
         const ph = kw * ((this.cx[j] - ox) * ax + (this.cy[j] - oy) * ay);
         ac[j] = A * Math.cos(ph); as[j] = A * Math.sin(ph);
       }
@@ -440,6 +441,7 @@
         }
         // pumping gain; the oscillating flux enters with its mean square (amplitude²/2)
         const gp2 = pump ? Math.pow(p.pump * this.flowScale, 2) * 0.5 : 0;
+        const sig = this.sig, sigOn = bio && this.sigAny, sigMean = sigOn ? this.sigMean : 0;
         // low-pass filter of the shear: the tube wall lags behind the flow
         const lag = bio ? Math.min(1, p.tubeEvery * s.secPerStep / Math.max(1e-3, p.shearDelay)) : 1;
 
@@ -457,10 +459,13 @@
             let q = Math.sqrt(q2);
             if (bio) q = F[j] += (q - F[j]) * lag;
             const qm = mu === 1 ? q : Math.pow(q, mu);
+            // softened walls widen at the expense of the others (Kramar & Alim 2021): tubes with
+            // more signal than the network's mean grow, the rest shrink; bounded by the tube's size
+            const sg = bio && sigOn ? p.sigGrow * (0.5 * (sig[j] + sig[j + off]) - sigMean) * D[j] / (1 + gamma * D[j]) : 0;
             const l = light[j] > light[j + off] ? light[j] : light[j + off];
             if (l >= 1) { D[j] = 0; continue; }                 // poison destroys tubes
             // semi-implicit Euler: stable for any dt, γ and light level
-            const v = (D[j] + dt * qm / (1 + qm)) / (1 + dt * (gamma + ld * l));
+            const v = Math.max(0, D[j] + dt * (qm / (1 + qm) + sg)) / (1 + dt * (gamma + ld * l));
             // a starved tube shrinks to an invisible residue but never to exactly 0: with
             // conductance 0 it could never carry current again, and a long path cut while
             // the pressure field is still building up (e.g. in a maze) would stay cut for good.
@@ -479,15 +484,87 @@
           }
         }
       }
+      if (bio) this.signalStep(p.tubeEvery * s.secPerStep * s.activity);
       this.splat();
       this.solveMs = this.solveMs * 0.8 + ((typeof performance !== 'undefined' ? performance : Date).now() - t0) * 0.2;
+    }
+
+    // ---- signal (Alim et al. 2017) --------------------------------------------
+    // released at food the body covers; spread along the tubes in proportion to their
+    // filtered flux (the oscillating flow disperses it, Taylor dispersion), slowly through
+    // the plasma elsewhere; decays with its half-life
+    signalStep(dtSec) {
+      const p = this.sim.p, O = this.O, e = O + this.G, cover = this.cover, food = this.foodNode;
+      const sig = this.sig, nx = this.sigNext, m = dtSec / 60;
+      let any = false;
+      for (let j = O; j < e; j++) {
+        let v = sig[j];
+        if (food[j] && cover[j] > 0.3) v += (1 - v) * Math.min(1, p.sigEmit * m);
+        sig[j] = v; nx[j] = v;
+        if (v > 1e-4) any = true;
+      }
+      if (!any) { if (this.sigAny) { sig.fill(0); this.sigAny = false; } return; }
+      for (const d of DIRS) {
+        const F = this.F[d], D = this.D[d], open = this.open[d], off = this.off[d];
+        for (let j = O; j < e; j++) {
+          if (!open[j]) continue;
+          const a = sig[j], b = sig[j + off];
+          if (a === b || cover[j] < 0.05 || cover[j + off] < 0.05) continue;
+          const k = Math.min(0.1, (p.sigDisp * F[j] + 0.01 * Math.min(1, D[j] + 0.2)) * m * 6);
+          const f = k * (a - b);
+          nx[j] -= f; nx[j + off] += f;
+        }
+      }
+      const keep = Math.pow(0.5, m / p.sigHalfLife);
+      any = false;
+      let ss = 0, sn = 0;
+      for (let j = O; j < e; j++) {
+        const v = nx[j] * keep;
+        sig[j] = v < 1e-4 ? 0 : v;
+        if (v >= 1e-4) any = true;
+        if (cover[j] > 0.05) { ss += sig[j]; sn++; }
+      }
+      this.sigAny = any;
+      this.sigMean = sn ? ss / sn : 0;   // over the body's nodes
+    }
+    // share of the network's tube volume (sum of conductivities) within r cells of (x, y)
+    shareD(x, y, r) {
+      const O = this.O, e = O + this.G, r2 = r * r;
+      let s = 0, all = 0;
+      for (const d of DIRS) {
+        const D = this.D[d], open = this.open[d], off = this.off[d];
+        for (let j = O; j < e; j++) {
+          if (!open[j] || D[j] <= 0) continue;
+          all += D[j];
+          const mx = (this.cx[j] + this.cx[j + off]) / 2 - x, my = (this.cy[j] + this.cy[j + off]) / 2 - y;
+          if (mx * mx + my * my <= r2) s += D[j];
+        }
+      }
+      return all > 0 ? s / all : 0;
+    }
+    // mean conductivity of the tubes whose midpoint lies within r cells of (x, y)
+    meanD(x, y, r) {
+      const O = this.O, e = O + this.G, r2 = r * r;
+      let s = 0, n = 0;
+      for (const d of DIRS) {
+        const D = this.D[d], open = this.open[d], off = this.off[d];
+        for (let j = O; j < e; j++) {
+          if (!open[j] || D[j] <= 0) continue;
+          const mx = (this.cx[j] + this.cx[j + off]) / 2 - x, my = (this.cy[j] + this.cy[j + off]) / 2 - y;
+          if (mx * mx + my * my <= r2) { s += D[j]; n++; }
+        }
+      }
+      return n ? s / n : 0;
     }
 
     // draw every noticeable tube as a line into the fine field sim.tube
     // (amplitude √(Dγ) so thicker tubes look wider after blurring)
     splat() {
       const s = this.sim, W = s.W, tube = s.tube, O = this.O, e = O + this.G, gamma = s.p.gamma;
+      const ts = s.tubeSig, sig = this.sig, showSig = this.sigAny || this.sigShown;
       tube.fill(0);
+      if (showSig) ts.fill(0);
+      this.sigShown = this.sigAny;
       for (const d of DIRS) {
         const D = this.D[d], open = this.open[d], off = this.off[d];
         for (let j = O; j < e; j++) {
@@ -500,6 +577,7 @@
           for (let i = 0; i <= n; i++) {
             const t = i / n, c = ((y0 + (y1 - y0) * t) | 0) * W + ((x0 + (x1 - x0) * t) | 0);
             if (tube[c] < a) tube[c] = a;
+            if (showSig) { const g = sig[j] + (sig[j + off] - sig[j]) * t; if (ts[c] < g) ts[c] = g; }
           }
         }
       }
