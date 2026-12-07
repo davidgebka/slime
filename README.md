@@ -48,6 +48,10 @@ mit demselben Seed neu und behält die eigenen Einstellungen.
 - **Körper** – weichgezeichneter, zusammenhängender Körper (Metaball-artig)
 - **Glanz** – beleuchtete, nasse Oberfläche: Höhenfeld aus dem Körper, Normalen, Glanzlicht,
   Fresnel-Reflexion, Transluzenz, langsam treibende Körnung und Pulsieren
+- **Foto** – wie Glanz, dazu fotografische Feinstruktur: glatte Röhren, am jungen Rand ein Fächer
+  mit gekräuseltem Saum und Adernetz mit Löchern, Farbe nach Dicke (hellgrün bis orange), Futter als
+  Haferflocken, schwarzer Grund oder Agar (`G`). Die Feinstruktur ist prozedural ergänzt, nicht
+  simuliert: Sie folgt den simulierten Feldern, verändert die Simulation aber nicht.
 
 ## Darstellungen
 - **Labor** – dunkle Terminal-Optik, Bedienfeld rechts
@@ -72,7 +76,8 @@ Umschalten mit `P` oder dem Knopf oben. Die Wahl wird gespeichert und steht in d
 | `[` `]` | Pinselgröße |
 | `Leertaste` | Pause / Start |
 | `.` | Einzelschritt |
-| `M` | Ansicht wechseln (Pixel → Körper → Glanz) |
+| `M` | Ansicht wechseln (Pixel → Körper → Glanz → Foto) |
+| `G` | in der Ansicht Foto: Agar statt schwarzem Grund |
 | `T` | Modell wechseln (Plasmodium → Agenten → Röhren → Kombi) |
 | `F` | Duftfeld ein/aus |
 | `C` | Pilz entfernen |
@@ -88,7 +93,7 @@ Auswertungs-Skripte für längere Versuchsreihen liegen in `tools/` (siehe [ROAD
 - `tubes.js` – Röhrennetz: Gitter, PCG-Löser, Röhrenanpassung, Kopplung
 - `metrics.js` – Messwerte und Netzmaße (Tero 2010) für das Laborpanel, ohne DOM
 - `scenarios.js` – Szenarien (Labyrinth, Tokio, Voronoi …) mit Seed
-- `render.js` – WebGL2-Darstellung (Shader für Pixel, Körper, Glanz und Schema)
+- `render.js` – WebGL2-Darstellung (Shader für Pixel, Körper, Glanz, Schema und Foto)
 - `content.js` – alle Texte und Bedienelemente (Beschriftung, Symbol, Einheit getrennt)
 - `ui.js` – baut das Bedienfeld aus `content.js` als neutrales Markup
 - `article.js` – Artikel-Darstellung: Titel, Zusammenfassung, Legende, Zitate, Literatur, Anmerkungen
